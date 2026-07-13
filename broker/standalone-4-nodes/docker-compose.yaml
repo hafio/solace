@@ -7,10 +7,11 @@ x-environment:
   messagespool_maxspoolusage: 10000
   tls_servercertificate_filepath: /run/secrets/tls.crt
   webmanager_redirecthttp_enable: yes
+  TZ: Asia/Singapore
 
 x-common:
   &def-comm
-  image: solace-pubsub-enterprise:10.25.0.200
+  image: solace-pubsub-enterprise:10.26.0.8637
   shm_size: 1g
 #  cpus: 2.0
   ulimits:
@@ -24,7 +25,7 @@ x-common:
 
 x-ps-01:
   &def-ps-01
-  image: solace-pubsub-enterprise:10.25.0.200
+  image: solace-pubsub-enterprise:10.26.0.8637
   shm_size: 1g
 #  cpus: 2.0
   ulimits:
@@ -54,9 +55,9 @@ services:
       #SEMP over TLS
       - '61943:1943'
       #AMQP Default VPN over TLS
-      - '61671:5671'
+      #- '61671:5671'
       #AMQP Default VPN
-      - '61672:5672'
+      #- '61672:5672'
       #SEMP / PubSub+ Manager
       #REST Default VPN
       - '61080:8080'
@@ -67,7 +68,7 @@ services:
       # SMF over TLS
       - '61543:55443'
       # MQTT over TLS
-      - '61883:8883'
+      #- '61883:8883'
       #SSH Connection
       - '61022:22'
       #SSH connection to CLI
@@ -96,9 +97,9 @@ services:
       #SEMP over TLS
       - '62943:1943'
       #AMQP Default VPN over TLS
-      - '62671:5671'
+      #- '62671:5671'
       #AMQP Default VPN
-      - '62672:5672'
+      #- '62672:5672'
       #SEMP / PubSub+ Manager
       #REST Default VPN
       - '62080:8080'
@@ -109,7 +110,7 @@ services:
       # SMF over TLS
       - '62543:55443'
       # MQTT over TLS
-      - '62883:8883'
+      #- '62883:8883'
       #SSH Connection
       - '62022:22'
       #SSH connection to CLI
@@ -139,9 +140,9 @@ services:
       #SEMP over TLS
       - '63943:1943'
       #AMQP Default VPN over TLS
-      - '63671:5671'
+      #- '63671:5671'
       #AMQP Default VPN
-      - '63672:5672'
+      #- '63672:5672'
       #SEMP / PubSub+ Manager
       #REST Default VPN
       - '63080:8080'
@@ -152,7 +153,7 @@ services:
       # SMF over TLS
       - '63543:55443'
       # MQTT over TLS
-      - '63883:8883'
+      #- '63883:8883'
       #SSH Connection
       - '63022:22'
       #SSH connection to CLI
@@ -182,9 +183,9 @@ services:
       #SEMP over TLS
       - '64943:1943'
       #AMQP Default VPN over TLS
-      - '64671:5671'
+      #- '64671:5671'
       #AMQP Default VPN
-      - '64672:5672'
+      #- '64672:5672'
       #SEMP / PubSub+ Manager
       #REST Default VPN
       - '64080:8080'
@@ -195,7 +196,7 @@ services:
       # SMF over TLS
       - '64543:55443'
       # MQTT over TLS
-      - '64883:8883'
+      #- '64883:8883'
       #SSH Connection
       - '64022:22'
       #SSH connection to CLI
