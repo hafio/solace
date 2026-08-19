@@ -11,6 +11,15 @@ This project captures the steps to setup Solace <> IBM MQ Connector.
 4. Update `config/application.yml` accordingly to reflect queues and topics workflow
 5. Execute `docker-compose up -d`
 
+# Configuration reference
+
+- [doc.md](doc.md) -- curated configuration guide: every `application.yml` key, env var rules, examples, caveats.
+- `env-reference-<tag>.md` -- exhaustive property / env var catalog generated from the connector image itself:
+
+```
+powershell -File .\generate-env-reference.ps1 [-Image solace/solace-pubsub-connector-ibmmq:<tag>]
+```
+
 # Jar libraries required
 > Please make sure to download the correct version according to your release notes.
 - https://mvnrepository.com/artifact/org.bouncycastle/bcpkix-jdk18on

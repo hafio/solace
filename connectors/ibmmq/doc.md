@@ -1357,6 +1357,9 @@ unzip -p "$JAR" 'META-INF/spring-configuration-metadata.json' \
 
 The `defaultValue` field in each entry is authoritative. `deprecation` is populated for `@Deprecated` fields.
 
+> [!TIP]
+> `generate-env-reference.ps1` (this folder) automates this check across **all** jars in the image -- the one-liner above inspects only the first jar found -- and renders the full catalog to `env-reference-<tag>.md`.
+
 ### 2. Live actuator introspection (verifies the JSON samples in [Section 12](#12-spring-actuator--management-endpoint))
 
 ```bash
