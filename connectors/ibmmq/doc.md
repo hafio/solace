@@ -7,7 +7,7 @@
 > [!IMPORTANT]
 > **Verification status.** Rows and sections marked **🟡 [unverified]** have not been confirmed against the JAR bundled in connector `2.13.0` — they were sourced from `master`-branch code or web docs and may drift. Before relying on an unverified entry, run the checks in the [Verification Checklist](#verification-checklist).
 >
-> **Vendor sample.** Entries tagged **[3.2.4 sample]** come from the sample `application.yml` Solace distributes with connector `3.2.4` -- a newer release than the `2.13.0` this guide targets. Key names are verbatim; unconfirmed defaults are shown as _(unknown)_, with the sample's commented-out value beside them as "sample `x`" where one exists -- usually but not provably the default. Availability of a **[3.2.4 sample]** key in `2.13.0` is unverified.
+> **Vendor sample.** Entries tagged **[3.2.4 sample]** come from the sample `application.yml` Solace distributes with connector `3.2.4` (saved as [`config/sample-application-3.2.4.yml`](config/sample-application-3.2.4.yml)) -- a newer release than the `2.13.0` this guide targets. Key names are verbatim; unconfirmed defaults are shown as _(unknown)_, with the sample's commented-out value beside them as "sample `x`" where one exists -- usually but not provably the default. Availability of a **[3.2.4 sample]** key in `2.13.0` is unverified.
 
 ---
 
