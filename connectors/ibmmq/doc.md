@@ -2,12 +2,14 @@
 
 > **Complete reference** for every key and value available in the connector's `application.yml`.
 >
-> **Docker image:** `solace/solace-pubsub-connector-ibmmq:2.13.0`
+> **Verified against:** connector `3.2.4` (`pubsubplus-connector-ibmmq-3.2.4.jar`: Solace Java starter `6.0.2`, JCSMP `10.30.2`, Solace binder `6.1.1`, JMS binder `5.0.3`, connector framework `4.3.15`, Spring Boot `4.1.2`).
+>
+> **Full property list:** [property-reference-3.2.4.md](property-reference-3.2.4.md) -- every connector-relevant key with type, default, description and deprecation, plus the connector's baked-in overrides, generated from the jar.
 
 > [!IMPORTANT]
-> **Verification status.** Rows and sections marked **🟡 [unverified]** have not been confirmed against the JAR bundled in connector `2.13.0` — they were sourced from `master`-branch code or web docs and may drift. Before relying on an unverified entry, run the checks in the [Verification Checklist](#verification-checklist).
+> **Verification status.** Names, types and defaults in the tables were checked against the `3.2.4` jar where it has an entry: the connector's own `application.yml`, the framework's `default.yml` overrides, and the `spring-configuration-metadata.json` of each bundled library. A default shown as _(none)_ means the metadata records no default -- it does not prove the value is empty. _(unknown)_ means it could not be determined. Rows tagged **[unverified]** are not covered by the jar metadata (behaviour claims, JCSMP API-property defaults, runtime JSON, metric names, transform syntax). Earlier revisions of this guide targeted `2.13.0`; that release was not re-checked, so values may differ there.
 >
-> **Vendor sample.** Entries tagged **[3.2.4 sample]** come from the sample `application.yml` Solace distributes with connector `3.2.4` (saved as [`config/sample-application-3.2.4.yml`](config/sample-application-3.2.4.yml)) -- a newer release than the `2.13.0` this guide targets. Key names are verbatim; unconfirmed defaults are shown as _(unknown)_, with the sample's commented-out value beside them as "sample `x`" where one exists -- usually but not provably the default. Availability of a **[3.2.4 sample]** key in `2.13.0` is unverified.
+> **Vendor sample.** Entries tagged **[3.2.4 sample]** are keys that appear in the sample `application.yml` Solace distributes with connector `3.2.4` (saved as [`config/sample-application-3.2.4.yml`](config/sample-application-3.2.4.yml)). Key names are verbatim from the sample; defaults come from the jar, and a differing sample value is shown as "sample `x`".
 
 ---
 
@@ -60,7 +62,7 @@ solace.java.client_username: myuser     # ✅ works
 
 > [!IMPORTANT]
 > **Exception:** Keys inside `api-properties` and `additional-properties` are **NOT** relaxed-bound. They are passed verbatim to the underlying Solace/IBM MQ APIs.
-> For example, you **must** write `SSL_VALIDATE_CERTIFICATE`, not `ssl-validate-certificate`.
+> For example, write `ssl_validate_certificate` (the JCSMP property string), not `ssl-validate-certificate`. The connector's own `application.yml` uses `pub_ack_window_size`, and the Solace docs use `authentication_scheme` and `ssl_trust_store`.
 
 ### YAML Indentation
 
@@ -101,7 +103,7 @@ Spring Boot converts nested YAML keys to environment variables using these rules
 | Rule | Example |
 |---|---|
 | Replace `.` with `_` | `spring.cloud.stream` → `SPRING_CLOUD_STREAM` |
-| Replace `-` with `_` | `client-username` → `CLIENT_USERNAME` |
+| Remove `-` (do not replace it) | `client-username` -> `CLIENTUSERNAME`, `conn-name` -> `CONNNAME` |
 | Uppercase everything | `solace.java.host` → `SOLACE_JAVA_HOST` |
 | List indices use `_N_` | `users[0].name` → `USERS_0_NAME` |
 
@@ -171,7 +173,7 @@ spring:
 ```
 application.yml
 ├── spring
-│   ├── ssl.bundle.jks.*                      # Trust store definitions (Section 10)
+│   ├── ssl.bundle.jks.*                      # Trust store definitions (Section 11)
 │   └── cloud.stream
 │       ├── binders.<name>                    # Binder definitions (Section 3)
 │       │   ├── type: (solace | jms)
@@ -210,52 +212,55 @@ application.yml
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `host` | String | _(unknown)_; sample `tcp://localhost:55555` | Broker URL. Use `tcps://` for TLS. Comma-separated for HA: `tcps://host1:55443,tcps://host2:55443` |
-| `msg-vpn` | String | _(unknown)_; sample `default` | Message VPN name |
-| `client-username` | String | _(unknown)_; sample `default` | Client username for authentication |
-| `client-password` | String | _(unknown)_; sample `default` | Client password |
-| `client-name` | String | _(auto)_ | Client name identifier. Auto-generated if omitted |
-| `connect-retries` | int | _(unknown)_; sample sets `-1` | Number of times to retry connecting. `-1` = retry forever |
-| `reconnect-retries` | int | _(unknown)_; sample sets `-1` | Number of times to retry reconnecting after disconnect. `-1` = retry forever |
-| `connect-retries-per-host` 🟡 [unverified] | int | _(unknown)_ | Number of connection retries per host before moving to the next host in the list |
-| `reconnect-retry-wait-in-millis` 🟡 [unverified] | int | _(unknown)_ | Wait time (ms) between reconnection attempts |
+| `host` | String | `localhost`; sample `tcp://localhost:55555` | Broker URL. Use `tcps://` for TLS. Comma-separated for HA: `tcps://host1:55443,tcps://host2:55443` |
+| `msg-vpn` | String | `default` | Message VPN name |
+| `client-username` | String | `spring-default-client-username` | Client username for authentication |
+| `client-password` | String | _(none)_ | Client password |
+| `client-name` | String | _(none)_ | Client name identifier. Auto-generated if omitted |
+| `connect-retries` | int | `1`; sample sets `-1` | Number of times to retry connecting. `-1` = retry forever |
+| `reconnect-retries` | int | `-1` | Number of times to retry reconnecting after disconnect. `-1` = retry forever |
+| `connect-retries-per-host` | int | `20` | Connection attempts per host before moving to the next host in the list. Works together with the connect and reconnect retries; it does not replace them |
+| `reconnect-retry-wait-in-millis` | int | `3000` | Wait time (ms) between each connect or reconnect attempt to a host |
+| `oauth2-client-registration-id` | String | _(none)_ | Spring Security OAuth2 client registration id (`spring.security.oauth2.client.registration.<id>`) used for OAuth2 token retrieval. Required when `api-properties.authentication_scheme` is `AUTHENTICATION_SCHEME_OAUTH2` |
 
 > [!NOTE]
-> Defaults of the Solace Java starter version bundled in the connector are unconfirmed, so they are shown as _(unknown)_. The vendor sample sets `connect-retries: -1` and `reconnect-retries: -1` explicitly and carries the other sample values commented out. **[3.2.4 sample]** Upstream values (`master`, not version-pinned): [SolaceJavaProperties.java](https://github.com/SolaceProducts/solace-spring-boot/blob/master/solace-spring-boot-autoconfigure/solace-java-spring-boot-autoconfigure/src/main/java/com/solace/spring/boot/autoconfigure/SolaceJavaProperties.java).
+> Defaults above are read from the Solace Java starter bundled in 3.2.4 (`solace-java-spring-boot-autoconfigure-6.0.2`). Neither the connector's `application.yml` nor the framework's `default.yml` overrides them (they only set `api-properties.pub_ack_window_size`). The vendor sample sets `connect-retries: -1` and `reconnect-retries: -1` explicitly. **[3.2.4 sample]**
+>
+> The Solace docs page "Connecting to Your Event Broker" says the binder does not retry the initial connection or reconnect by default; that does not match the starter defaults in this jar. Set both explicitly if you depend on retry behaviour.
 
 ### Solace API Properties (`api-properties`)
 
 **Prefix:** `solace.java.api-properties.*`
 
-These are passed **verbatim** to the Solace JCSMP API. Keys must match [JCSMPProperties constants](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html) exactly (UPPER_SNAKE_CASE).
+These are passed **verbatim** to the Solace JCSMP API, so each key is the JCSMP property **string** -- lowercase, e.g. `ssl_trust_store`, `pub_ack_window_size`, `authentication_scheme` -- not the Java constant name (`SSL_TRUST_STORE`) listed on the [JCSMPProperties constants](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html) page. The connector's own `application.yml` and the Solace docs use the lowercase form. Bundled JCSMP: `10.30.2`.
 
 > [!NOTE]
-> **🟡 Defaults are JCSMP-version-dependent.** Defaults are shown as _(unknown)_ because they have **not** been cross-checked against the exact JCSMP library bundled in connector `2.13.0`. For authoritative defaults, consult the [JCSMPProperties constants page](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html) for the library version your connector ships (or introspect the JAR). The *key names* listed are stable API constants; the *defaults* are the risk.
+> **Defaults.** The connector itself sets `pub_ack_window_size: 255` (its `application.yml`). Every other default is _(unknown)_ here: JCSMP defaults belong to the bundled JCSMP `10.30.2` and were not extracted from the jar -- see the [JCSMP Javadoc](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html). The nested `client_channel_properties.*` spelling follows the Solace Spring starter README; the JCSMP constants page lists the container as `client_channel`, so confirm it before relying on it. [unverified]
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `SSL_VALIDATE_CERTIFICATE` | boolean | _(unknown)_ | Validate the broker's server certificate |
-| `SSL_VALIDATE_CERTIFICATE_DATE` | boolean | _(unknown)_ | Validate the certificate's expiry date |
-| `SSL_TRUST_STORE` | String | _(none)_ | Absolute path to JKS trust store file |
-| `SSL_TRUST_STORE_PASSWORD` | String | _(none)_ | Password for the trust store |
-| `SSL_CIPHER_SUITES` | String | _(all)_ | Comma-separated list of allowed TLS cipher suites |
-| `SSL_KEY_STORE` | String | _(none)_ | Path to client key store (for mutual TLS) |
-| `SSL_KEY_STORE_PASSWORD` | String | _(none)_ | Password for the client key store |
-| `SSL_KEY_STORE_FORMAT` | String | _(unknown)_ | Key store format (`JKS`, `PKCS12`) |
-| `SSL_TRUST_STORE_FORMAT` | String | _(unknown)_ | Trust store format |
-| `SSL_EXCLUDED_PROTOCOLS` | String | _(none)_ | Comma-separated list of TLS protocols to exclude |
-| `REAPPLY_SUBSCRIPTIONS` | boolean | _(unknown)_ | Re-apply topic subscriptions after reconnect |
-| `GENERATE_SEND_TIMESTAMPS` | boolean | _(unknown)_ | Include send timestamps in published messages |
-| `GENERATE_RCV_TIMESTAMPS` | boolean | _(unknown)_ | Include receive timestamps |
-| `GENERATE_SEQUENCE_NUMBERS` | boolean | _(unknown)_ | Include sequence numbers in published messages |
-| `PUB_ACK_WINDOW_SIZE` | int | _(unknown)_ | Number of messages that can be published without acknowledgment |
-| `SUB_ACK_WINDOW_SIZE` | int | _(unknown)_ | Flow control: number of messages the broker can send before waiting for ack |
-| `CLIENT_CHANNEL_PROPERTIES.keepAliveIntervalInMillis` | int | _(unknown)_ | Keep-alive interval (ms) |
-| `CLIENT_CHANNEL_PROPERTIES.connectTimeoutInMillis` | int | _(unknown)_ | Connection timeout (ms) |
-| `CLIENT_CHANNEL_PROPERTIES.compressionLevel` | int | _(unknown)_ | Compression level (0–9, 0 = off) |
+| `ssl_validate_certificate` | boolean | _(unknown)_ | Validate the broker's server certificate |
+| `ssl_validate_certificate_date` | boolean | _(unknown)_ | Validate the certificate's expiry date |
+| `ssl_trust_store` | String | _(none)_ | Absolute path to JKS trust store file |
+| `ssl_trust_store_password` | String | _(none)_ | Password for the trust store |
+| `ssl_cipher_suites` | String | _(all)_ | Comma-separated list of allowed TLS cipher suites |
+| `ssl_key_store` | String | _(none)_ | Path to client key store (for mutual TLS) |
+| `ssl_key_store_password` | String | _(none)_ | Password for the client key store |
+| `ssl_key_store_format` | String | _(unknown)_ | Key store format (`JKS`, `PKCS12`) |
+| `ssl_trust_store_format` | String | _(unknown)_ | Trust store format |
+| `ssl_excluded_protocols` | String | _(none)_ | Comma-separated list of TLS protocols to exclude |
+| `reapply_subscriptions` | boolean | _(unknown)_ | Re-apply topic subscriptions after reconnect |
+| `generate_send_timestamps` | boolean | _(unknown)_ | Include send timestamps in published messages |
+| `generate_rcv_timestamps` | boolean | _(unknown)_ | Include receive timestamps |
+| `generate_sequence_numbers` | boolean | _(unknown)_ | Include sequence numbers in published messages |
+| `pub_ack_window_size` | int | `255` (connector `application.yml`) | Number of messages that can be published without acknowledgment |
+| `sub_ack_window_size` | int | _(unknown)_ | Flow control: number of messages the broker can send before waiting for ack |
+| `client_channel_properties.keepAliveIntervalInMillis` | int | _(unknown)_ | Keep-alive interval (ms) |
+| `client_channel_properties.connectTimeoutInMillis` | int | _(unknown)_ | Connection timeout (ms) |
+| `client_channel_properties.compressionLevel` | int | _(unknown)_ | Compression level (0-9, 0 = off) |
 
 > [!NOTE]
-> `api-properties` keys take the form `PROPERTY_NAME` (the JCSMP constant name). Sub-properties use dot notation, e.g. `CLIENT_CHANNEL_PROPERTIES.keepAliveIntervalInMillis`.
+> `api-properties` keys are the lowercase JCSMP property strings. Nested channel properties use dot notation, e.g. `client_channel_properties.keepAliveIntervalInMillis`.
 > Direct `solace.java.*` properties (like `host`) **take precedence** over equivalent `api-properties`.
 
 **Example:**
@@ -270,11 +275,11 @@ solace:
     connect-retries: -1
     reconnect-retries: -1
     api-properties:
-      SSL_VALIDATE_CERTIFICATE: true
-      SSL_TRUST_STORE: /app/external/classpath/truststores/solace-truststore.jks
-      SSL_TRUST_STORE_PASSWORD: ${SOLACE_TRUSTSTORE_PASSWORD}
-      REAPPLY_SUBSCRIPTIONS: true
-      CLIENT_CHANNEL_PROPERTIES.keepAliveIntervalInMillis: 3000
+      ssl_validate_certificate: true
+      ssl_trust_store: /app/external/classpath/truststores/solace-truststore.jks
+      ssl_trust_store_password: ${SOLACE_TRUSTSTORE_PASSWORD}
+      reapply_subscriptions: true
+      client_channel_properties.keepAliveIntervalInMillis: 3000
 ```
 
 ---
@@ -288,12 +293,25 @@ solace:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `queue-manager` | String | _(required)_ | Queue Manager name |
-| `channel` | String | _(required)_ | Server-connection channel name |
-| `conn-name` | String | _(required)_ | Connection name in format `hostname(port)`. Multiple: `host1(1414),host2(1414)` |
-| `user` | String | _(none)_ | Username to authenticate with MQ |
-| `password` | String | _(none)_ | Password to authenticate with MQ |
-| `ssl-bundle` | String | _(none)_ | Name of a Spring SSL Bundle for TLS (see [Section 10](#10-spring-ssl-bundles)) |
+| `queue-manager` | String | `QM1` | Queue Manager name |
+| `channel` | String | `DEV.ADMIN.SVRCONN` | Server-connection channel name |
+| `conn-name` | String | `localhost(1414)` | Connection name in format `hostname(port)`. Multiple: `host1(1414),host2(1414)` |
+| `user` | String | `""` (empty) | Username to authenticate with MQ |
+| `password` | String | `""` (empty) | Password to authenticate with MQ |
+| `ssl-bundle` | String | _(none)_ | Name of a Spring SSL Bundle for TLS (see [Section 11](#11-spring-ssl-bundles)) |
+| `ssl-cipher-suite` | String | _(none)_ | For TLS connections, you can set either the sslCipherSuite or sslCipherSpec property. For example, "SSL_ECDHE_RSA_WITH_AES_256_GCM_SHA384". First-class equivalent of `additional-properties.WMQ_SSL_CIPHER_SUITE` |
+| `ssl-cipher-spec` | String | _(none)_ | For TLS connections, you can set either the sslCipherSuite or sslCipherSpec property. For example, "ECDHE_RSA_AES_256_GCM_SHA384" |
+| `ssl-peer-name` | String | _(none)_ | Type a distinguished name skeleton that must match that provided by the queue manager. First-class equivalent of `additional-properties.WMQ_SSL_PEER_NAME` |
+| `ssl-key-reset-count` | Integer | `-1` | The reset count of the SSL key. |
+| `ssl-f-i-p-s-required` | Boolean | `false` | Indicates whether FIPS-certified algorithms must be used |
+| `use-i-b-m-cipher-mappings` | Boolean | `true` | Set to true for the IBM JRE CipherSuite name maps; set to false to use the Oracle JRE CipherSuite mapping |
+| `reconnect` | String | `""` (empty) | Whether to automatically reconnect to the qmgr when in client mode. Values can be YES/NO/QMGR/DISABLED. |
+| `reconnect-timeout` | Integer | _(none)_ | For automatic reconnection, this is the timeout in seconds before giving up. Defaults to 1800 - 30 minutes. |
+| `application-name` | String | _(none)_ | MQ Application Name |
+| `client-id` | String | _(none)_ | MQ Client ID |
+| `token` | String | `""` (empty) | An OIDC/JWT token. The token can either be set in the password field, in which case the user needs to be overridden to be blank, or it can be set here explicitly. |
+
+The remaining `ibm.mq.*` keys (`pool.*`, `ccdt-*`, `token-server.*`, `trace.*`, `balancing-*`, `jndi.*`, `temp-*`, and the deprecated `jks.*` -> `spring.ssl.bundle`) are in [property-reference-3.2.4.md](property-reference-3.2.4.md). Several names have unusual spellings (`ssl-f-i-p-s-required`, `use-i-b-m-cipher-mappings`, `trace.f-f-d-c-path`); copy them exactly.
 
 Vendor sample values (IBM MQ developer defaults): `user: admin`, `password: passw0rd`, `channel: DEV.ADMIN.SVRCONN`, `queue-manager: QM1`, `conn-name: localhost(1414)`. **[3.2.4 sample]**
 
@@ -311,7 +329,9 @@ Key-value pairs passed to the IBM MQ JMS connection. Keys can be the real string
 | `WMQ_CLIENT_RECONNECT_TIMEOUT_DEFAULT` **[3.2.4 sample]** | int | Client reconnect timeout; the sample sets `1000`. Unit is not stated in the sample -- IBM documents `WMQ_CLIENT_RECONNECT_TIMEOUT` in seconds [unverified] |
 
 > [!WARNING]
-> IBM MQ uses **IBM cipher spec names** by default, but the connector's JVM uses JCE names. You **must** set the JVM property `-Dcom.ibm.mq.cfg.useIBMCipherMappings=false` to use standard JCE cipher names (like `TLS_RSA_WITH_AES_256_CBC_SHA256`). See [Section 13](#13-jvm-system-properties).
+> IBM MQ uses **IBM cipher spec names** by default, but the connector's JVM uses JCE names. You **must** set the JVM property `-Dcom.ibm.mq.cfg.useIBMCipherMappings=false` to use standard JCE cipher names (like `TLS_RSA_WITH_AES_256_CBC_SHA256`). See [Section 14](#14-jvm-system-properties).
+>
+> The starter also exposes `ibm.mq.use-i-b-m-cipher-mappings` (default `true`). Whether setting it to `false` replaces the JVM property is [unverified].
 
 **Example (Manual):**
 
@@ -323,7 +343,7 @@ ibm:
     conn-name: ibmmq-host.example.com(1414)
     user: ${IBMMQ_USER}
     password: ${IBMMQ_PASSWORD}
-    ssl-bundle: ibmmq-bundle              # References Section 10
+    ssl-bundle: ibmmq-bundle              # References Section 11
     additional-properties:
       WMQ_SSL_CIPHER_SUITE: TLS_RSA_WITH_AES_256_CBC_SHA256
       WMQ_SSL_PEER_NAME: "CN=ibmmq-host.example.com, O=MyOrg, C=US"
@@ -389,11 +409,11 @@ spring:
 **Solace binder-level options** (set under `spring.cloud.stream.solace.binder.*`):
 
 > [!NOTE]
-> **🟡 Unverified.** The `session-initialization-strategy` row below could not be independently confirmed in public Solace docs or search. The key name, values, and default are plausible but may not exist or may differ in connector `2.13.0`. Confirm via the bundled JAR's `spring-configuration-metadata.json` before relying on it.
+> The key is `session-initialization-mode` (an earlier revision of this guide listed it as `session-initialization-strategy`, which does not exist in 3.2.4). The metadata records the default `eager` but no list of allowed values; `lazy` is [unverified].
 
 | Key | Type | Values | Default | Description |
 |---|---|---|---|---|
-| `session-initialization-strategy` 🟡 [unverified] | String | `eager` / `lazy` | _(unknown)_ | When to create the Solace session. `eager` = immediately on startup. `lazy` = on first binding activation |
+| `session-initialization-mode` | String | `eager` / `lazy` | `eager` | When to create the Solace session. `eager` = immediately on startup. `lazy` = on first binding activation |
 
 > [!NOTE]
 > Whenever you declare `binders`, include the `undefined` binder:
@@ -417,16 +437,16 @@ Bindings define the **data flow paths** between source and target systems. Each 
 | `output-<N>.destination` | String | Target destination name |
 | `output-<N>.binder` | String | Name of the binder to use for the target |
 
-- `<N>` is a **workflow ID** from `0` to `19` (maximum 20 workflows)
+- `<N>` is a **workflow ID** from `0` to `99` (maximum 100 workflows). The connector's own `application.yml` links `input-<N>` / `output-<N>` to workflow `<N>` for every N in 0..99
 - The connector **does not** auto-provision queues. They must exist on the broker before starting
 - In single-binder mode `binder` is the binder type name: `solace` or `jms`. **[3.2.4 sample]**
 - A workflow's dead-message-queue target is an extra binding declared here (the sample names it `dmq-output-1`) and referenced from `solace.connector.workflows.<N>.dead-message-queue.binding` -- see [Section 8](#8-solace-connector--workflow-configuration). **[3.2.4 sample]**
 
 **Stream-level option** (prefix `spring.cloud.stream.*`):
 
-| Key | Type | Sample value | Description |
+| Key | Type | Default | Description |
 |---|---|---|---|
-| `binding-retry-interval` **[3.2.4 sample]** | int (seconds) | `30` | Interval between retries of binding creation. `0` treats the failure as fatal and prevents the connector from starting |
+| `binding-retry-interval` | int (seconds) | `30` | Interval between retries of binding creation. `0` treats the failure as fatal and prevents the connector from starting |
 
 **Example:**
 
@@ -487,14 +507,14 @@ jms-binder:
 **Default prefix (applies to all JMS consumers):** `spring.cloud.stream.jms.default.consumer.*`
 
 > [!NOTE]
-> **🟡 Defaults below are unverified against 2.13.0.** The [IBM MQ JMS Destination Types](https://docs.solace.com/Micro-Integrations/Self-Managed/IBM-MQ/IBMMQ-JMS-Destination-Types.htm) page documents `destination-type` but does not publish concrete defaults for `batch-max-size`, `transacted`, or the `durable-subscription-name` auto-create behavior. Confirm via `spring-configuration-metadata.json` from the bundled JAR. The 3.2.4 vendor sample lists `batch-max-size: 255` and `transacted: false` as commented-out consumer values.
+> Defaults below are read from the JMS binder (`spring-cloud-stream-binder-jms-5.0.3`) metadata in 3.2.4. Consumer `transacted` is `false` and producer `transacted` is `true`. The connector also sets `spring.cloud.stream.default.consumer.batch-mode: true` internally.
 
 | Key | Type | Values | Default | Description |
 |---|---|---|---|---|
-| `batch-max-size` | int | `>= 1` | _(unknown)_; sample `255` **[3.2.4 sample]** | Max messages per batch. Set to `1` to disable batching. If any message in a batch fails, **all messages in the batch are rejected** |
-| `transacted` | boolean | `true` / `false` | _(unknown)_; sample `false` **[3.2.4 sample]** | Receive messages within a local JMS transaction. Set to `false` to improve performance, especially when `batch-max-size=1` |
+| `batch-max-size` | int | `>= 1` | `255` | Max messages per batch. Set to `1` to disable batching. If any message in a batch fails, **all messages in the batch are rejected** |
+| `transacted` | boolean | `true` / `false` | `false` | Receive messages within a local JMS transaction |
 | `destination-type` | String | `queue` / `topic` / `unknown` | `unknown` | Type of JMS destination. `queue` = physical queue (no JNDI lookup). `topic` = physical topic (requires `durable-subscription-name`). `unknown` = JNDI name lookup |
-| `durable-subscription-name` 🟡 [auto-create unverified] | String | any | _(none)_ | Name of a shared durable subscription. **Required** when `destination-type` is `topic`. The subscription is auto-created if it doesn't exist |
+| `durable-subscription-name` | String | any | _(none)_ | Name of a shared durable subscription. **Required** when `destination-type` is `topic`. Auto-creation of the subscription is [unverified] |
 
 **Standard Spring Cloud Stream consumer prefix:** `spring.cloud.stream.bindings.<bindingName>.consumer.*`
 
@@ -580,13 +600,18 @@ These properties configure the **Solace binder** side of a binding. Use them whe
 > | `provision-durable-queue` (consumer & producer) | `true` | `false` |
 > | `provision-error-queue` (consumer) | `true` | `false` |
 > | `add-destination-as-subscription-to-queue` (consumer) | `true` | `false` |
+> | `batch-wait-strategy` (consumer) | `respect-timeout` | `immediate` |
+> | `queue-name-expression` (consumer) | `'scst/...'` | `"destination"` |
+> | `header-exclusions` (producer) | _(none)_ | `[id]` |
+>
+> Source: `com/solace/connector/core/properties/override/default.yml` in `pubsubplus-connector-framework-4.3.15.jar`.
 
 ### Producer Options
 
 **Prefix:** `spring.cloud.stream.solace.bindings.<bindingName>.producer.*`
 
 > [!NOTE]
-> **⚠ Partially verified.** Entries marked **🟡 [unverified]** were sourced from the `master` branch of [solace-spring-cloud](https://github.com/SolaceProducts/solace-spring-cloud) and may not match exactly what's shipped in connector `2.13.0`. The deprecation notes (removal in `6.0.0`) come from the same source — confirm against the bundled JAR's `@Deprecated` annotations before relying on them. See [Verification Checklist](#verification-checklist).
+> Names, types and defaults in this table come from the Solace binder core (`spring-cloud-stream-binder-solace-core-6.1.1`) metadata (`spring.cloud.stream.solace.default.producer.*`) with the connector overrides above applied. _(none)_ means the metadata records no default.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -594,21 +619,21 @@ These properties configure the **Solace binder** side of a binding. Use them whe
 | `provision-durable-queue` | boolean | `false` (MI override) | Auto-provision the queue when `destination-type` is `queue`. MI framework defaults this to `false` — pre-provision on the broker, or explicitly set `true` |
 | `add-destination-as-subscription-to-queue` | boolean | `true` | Add the destination as a subscription to the provisioned queue |
 | `queue-name-expression` | SpEL String | `"'scst/...'..."` | SpEL expression for generating the producer queue name. Only applies when `destination-type: queue` |
-| `queue-name-expressions-for-required-groups` 🟡 [unverified] | Map<String,String> | _(unknown)_ | Per-group SpEL expressions that override `queue-name-expression` for specific required groups |
-| `queue-access-type` | int | `0` | Access type for provisioned queues: `0` = non-exclusive, `1` = exclusive |
-| `queue-permission` | int | `2` | Permissions for provisioned queues. See [PERMISSION_ constants](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html) |
-| `queue-discard-behaviour` | String | `null` | Whether to notify sender if message fails to enqueue. `null` = use broker default |
-| `queue-max-msg-redelivery` | int | `null` | Max redelivery count for the queue. `0` = retry forever |
-| `queue-max-msg-size` | long | `null` | Maximum message size for the provisioned queue |
-| `queue-quota` | long | `null` | Message spool quota (MB) for the provisioned queue |
-| `queue-respect-msg-ttl` | boolean | `null` | Whether the provisioned queue respects Message TTL |
-| `queue-additional-subscriptions` | Map<String,String[]> | `{}` | Map of consumer groups to additional topic subscriptions applied on each group's queue |
-| `header-exclusion` | List\<String\> | `[]` | Headers to exclude from published messages |
-| `header-type-compatibility` 🟡 [unverified] | String | _(unknown)_ | **Deprecated — scheduled for removal in 6.0.0.** Header serialization mode: `native_only` (throw on unsupported types) or `serialize_and_encode_non_native_types` |
-| `non-serializable-header-convert-to-string` 🟡 [unverified] | boolean | _(unknown)_ | **Deprecated — scheduled for removal in 6.0.0.** Convert non-serializable headers to strings instead of throwing an error |
-| `payload-type-compatibility` 🟡 [unverified] | String | _(unknown)_ | **Deprecated — scheduled for removal in 6.0.0.** Payload serialization mode: `native_only` or `serialize_non_native_types` |
+| `queue-name-expressions-for-required-groups` | Map<String,String> | _(none)_ | Per-group SpEL expressions that override `queue-name-expression` for specific required groups |
+| `queue-access-type` | int | _(none)_ | Access type for provisioned queues: `0` = non-exclusive, `1` = exclusive |
+| `queue-permission` | int | _(none)_ | Permissions for provisioned queues. See [PERMISSION_ constants](https://docs.solace.com/API-Developer-Online-Ref-Documentation/java/constant-values.html) |
+| `queue-discard-behaviour` | Integer | `null` | Whether to notify sender if message fails to enqueue. `null` = use broker default |
+| `queue-max-msg-redelivery` | Integer | `null` | Max redelivery count for the queue. `0` = retry forever |
+| `queue-max-msg-size` | Integer | `null` | Maximum message size for the provisioned queue |
+| `queue-quota` | Integer | `null` | Message spool quota (MB) for the provisioned queue |
+| `queue-respects-msg-ttl` | Boolean | `null` | Whether the provisioned queue respects Message TTL |
+| `queue-additional-subscriptions` | Map<String,String[]> | _(none)_ | Map of consumer groups to additional topic subscriptions applied on each group's queue |
+| `header-exclusions` | List\<String\> | `[id]` (MI override) | Headers to exclude from published messages |
+| `header-type-compatibility` | String | `native-only` | **Deprecated** (the metadata gives no replacement or removal version). Header serialization mode. Other values: [unverified] |
+| `nonserializable-header-convert-to-string` | boolean | `false` | **Deprecated** (the metadata gives no replacement or removal version). Convert non-serializable headers to strings instead of throwing an error |
+| `payload-type-compatibility` | String | `native-only` | **Deprecated** (the metadata gives no replacement or removal version). Payload serialization mode. Other values: [unverified] |
 | `transacted` | boolean | `false` | Deliver messages using local transactions |
-| `header-name-mapping` | Map<String,String> | `{}` | Map Spring header names → Solace user property names. Use to avoid clobbering reserved Spring headers like `id`, `timestamp`, `contentType`, etc. |
+| `header-name-mapping` | Map<String,String> | _(none)_ | Map Spring header names -> Solace user property names. Use to avoid clobbering reserved Spring headers like `id`, `timestamp`, `contentType`, etc. |
 
 > [!IMPORTANT]
 > By default, the Solace binder publishes to a **topic**. The `destination` in your binding is treated as a topic name. To send directly to a Solace **queue**, you **must** set `destination-type: queue`.
@@ -638,48 +663,49 @@ spring:
 
 **Prefix:** `spring.cloud.stream.solace.bindings.<bindingName>.consumer.*`
 
-> [!WARNING]
-> **⚠ Unverified against connector 2.13.0.** This entire subsection was derived from [solace-spring-cloud `master`](https://github.com/SolaceProducts/solace-spring-cloud) and has **not** been confirmed against the JAR actually bundled in the `2.13.0` Docker image. Expect some drift on:
-> - Exact **kebab-case key names** Spring's relaxed binding will accept (e.g. `batch-max-size` vs `batchMaxSize`)
-> - **Defaults** that may differ between the `master` snapshot and the version pinned by connector `2.13.0`
-> - **Applicability** to MI workflows — e.g. `polled-consumer-wait-time-in-millis` applies only to polled consumers, which MI workflows do not use
-> - Whether **error-queue properties** are honored by the MI framework at all (MI may not expose binder-level error-queue support)
->
-> Before relying on this table, confirm each row against the bundled JAR's `spring-configuration-metadata.json` or a running instance. See [Verification Checklist](#verification-checklist).
+> [!NOTE]
+> Names, types and defaults below come from the Solace binder core 6.1.1 metadata (`spring.cloud.stream.solace.default.consumer.*`) with the connector overrides applied. `polled-consumer-wait-time-in-millis` applies only to polled consumers, which MI workflows do not use. Whether the MI framework honors the error-queue properties at runtime is [unverified].
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint-type` 🟡 [unverified] | String (`queue`/`topic`) | _(unknown)_ | Type of Solace endpoint the consumer binds to |
-| `queue-name-expression` 🟡 [unverified] | SpEL String | _(unknown)_ | SpEL expression for generating the consumer queue name |
-| `queue-additional-subscriptions` 🟡 [unverified] | String[] | _(unknown)_ | Extra topic subscriptions applied to the consumer queue |
+| `endpoint-type` | String (`queue`/`topic`) | `queue` | Type of Solace endpoint the consumer binds to |
+| `queue-name-expression` | SpEL String | `"destination"` (MI override; binder default `'scst/...'`) | SpEL expression for generating the consumer queue name |
+| `queue-additional-subscriptions` | String[] | `[]` | Extra topic subscriptions applied to the consumer queue |
 | `provision-durable-queue` | boolean | `false` (MI override) | Auto-provision the consumer queue. MI framework defaults this to `false` — pre-provision on the broker |
 | `add-destination-as-subscription-to-queue` | boolean | `false` (MI override) | Add the binding's `destination` as a subscription on the queue. MI framework defaults this to `false` |
-| `queue-access-type` 🟡 [unverified] | int | _(unknown)_ | `0` = non-exclusive, `1` = exclusive |
-| `selector` 🟡 [unverified] | String | _(unknown)_ | JMS-style message selector expression to filter received messages |
-| `batch-max-size` 🟡 [unverified] | int | _(unknown)_ | Max messages per batch when consuming in batch mode. `1` disables batching |
-| `batch-timeout` 🟡 [unverified] | int (ms) | _(unknown)_ | Max time to wait for a batch to fill before delivery |
-| `batch-wait-strategy` 🟡 [unverified] | String | _(unknown)_ | How the binder waits for a batch: `RESPECT_TIMEOUT` or `IMMEDIATE` |
-| `polled-consumer-wait-time-in-millis` 🟡 [unverified] | int | _(unknown)_ | Poll wait time (ms) for polled consumers — **likely not applicable to MI workflows** |
-| `header-exclusions` 🟡 [unverified] | List\<String\> | _(unknown)_ | Headers to strip from incoming messages before delivery |
-| `header-name-mapping` 🟡 [unverified] | Map<String,String> | _(unknown)_ | Map Solace user property names → Spring header names |
+| `queue-access-type` | int | _(none)_ | `0` = non-exclusive, `1` = exclusive |
+| `selector` | String | _(none)_ | JMS-style message selector expression to filter received messages |
+| `batch-max-size` | int | `255` | Max messages per batch when consuming in batch mode. `1` disables batching |
+| `batch-timeout` | int (ms) | `5000` | Max time to wait for a batch to fill before delivery |
+| `batch-wait-strategy` | String | `immediate` (MI override; binder default `respect-timeout`) | How the binder waits for a batch: `respect-timeout` or `immediate` |
+| `polled-consumer-wait-time-in-millis` | int | `100` | Poll wait time (ms) for polled consumers -- **likely not applicable to MI workflows** |
+| `header-exclusions` | List\<String\> | _(none)_ | Headers to strip from incoming messages before delivery |
+| `header-name-mapping` | Map<String,String> | _(none)_ | Map Solace user property names -> Spring header names |
+| `transacted` | boolean | `false` | Receive messages within a local transaction |
+| `queue-permission` | int | _(none)_ | Permissions for the provisioned queue |
+| `queue-discard-behaviour` | Integer | _(none)_ | Discard behavior of the provisioned queue |
+| `queue-max-msg-redelivery` | Integer | _(none)_ | Max redelivery count for the provisioned queue |
+| `queue-max-msg-size` | Integer | _(none)_ | Maximum message size for the provisioned queue |
+| `queue-quota` | Integer | _(none)_ | Message spool quota (MB) for the provisioned queue |
+| `queue-respects-msg-ttl` | Boolean | _(none)_ | Whether the provisioned queue respects Message TTL |
 
-**Error queue options** 🟡 [unverified — entire group] (consumer-side, applied when `auto-bind-error-queue: true`):
+**Error queue options** (consumer-side, applied when `auto-bind-error-queue: true`):
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `auto-bind-error-queue` | boolean | _(unknown)_ | Bind a companion error queue for failed/rejected messages |
+| `auto-bind-error-queue` | boolean | `false` | Bind a companion error queue for failed/rejected messages |
 | `provision-error-queue` | boolean | `false` (MI override) | Auto-provision the error queue. MI framework defaults this to `false` |
-| `error-queue-name-expression` | SpEL String | _(unknown)_ | SpEL expression for generating the error queue name |
-| `error-queue-max-delivery-attempts` | long | _(unknown)_ | Number of delivery attempts before a message is routed to the error queue |
-| `error-queue-access-type` | int | _(unknown)_ | Access type for the provisioned error queue |
-| `error-queue-permission` | int | _(unknown)_ | Permissions for the provisioned error queue |
-| `error-queue-discard-behaviour` | Integer | _(unknown)_ | Discard behavior for the error queue |
-| `error-queue-max-msg-redelivery` | Integer | _(unknown)_ | Max redelivery count for the error queue |
-| `error-queue-max-msg-size` | Integer | _(unknown)_ | Maximum message size for the error queue |
-| `error-queue-quota` | Integer | _(unknown)_ | Message spool quota (MB) for the error queue |
-| `error-queue-respects-msg-ttl` | Boolean | _(unknown)_ | Whether the error queue respects Message TTL |
-| `error-msg-dmq-eligible` | Boolean | _(unknown)_ | Whether messages routed to the error queue are DMQ-eligible |
-| `error-msg-ttl` | Long | _(unknown)_ | TTL (ms) applied to messages routed to the error queue |
+| `error-queue-name-expression` | SpEL String | `"'scst/error/...'..."` | SpEL expression for generating the error queue name |
+| `error-queue-max-delivery-attempts` | long | `3` | Number of delivery attempts before a message is routed to the error queue |
+| `error-queue-access-type` | int | _(none)_ | Access type for the provisioned error queue |
+| `error-queue-permission` | int | _(none)_ | Permissions for the provisioned error queue |
+| `error-queue-discard-behaviour` | Integer | _(none)_ | Discard behavior for the error queue |
+| `error-queue-max-msg-redelivery` | Integer | _(none)_ | Max redelivery count for the error queue |
+| `error-queue-max-msg-size` | Integer | _(none)_ | Maximum message size for the error queue |
+| `error-queue-quota` | Integer | _(none)_ | Message spool quota (MB) for the error queue |
+| `error-queue-respects-msg-ttl` | Boolean | _(none)_ | Whether the error queue respects Message TTL |
+| `error-msg-dmq-eligible` | Boolean | _(none)_ | Whether messages routed to the error queue are DMQ-eligible |
+| `error-msg-ttl` | Long | _(none)_ | TTL (ms) applied to messages routed to the error queue |
 
 ---
 
@@ -691,20 +717,25 @@ spring:
 | Key | Type | Values | Default | Description |
 |---|---|---|---|---|
 | `enabled` | boolean | `true` / `false` | `false` | Enable or disable this workflow |
-| `transform.enabled` **[3.2.4 sample]** | boolean | `true` / `false` | _(unknown)_; sample `true` | Enable message transformation. The sample sets it under `default.workflow`. Setting `false` is deprecated |
-| `dead-message-queue.enabled` **[3.2.4 sample]** | boolean | `true` / `false` | _(unknown)_; sample `false` | Republish failed messages to a dead message queue |
-| `dead-message-queue.binding` **[3.2.4 sample]** | String | binding name | _(unknown)_; sample `dmq-output-1` | Binding failed messages are sent to. Must be defined in `spring.cloud.stream.bindings` |
-| `retry.enabled` **[3.2.4 sample]** | boolean | `true` / `false` | _(unknown)_; sample `false` | Retry message publishing |
-| `retry.max-attempts` **[3.2.4 sample]** | int | | _(unknown)_; sample `4` | Maximum number of retry attempts |
-| `retry.back-off-initial-interval` **[3.2.4 sample]** | long | ms | _(unknown)_; sample `1000` | Initial back-off interval between attempts |
-| `retry.back-off-max-interval` **[3.2.4 sample]** | long | ms | _(unknown)_; sample `30000` | Maximum back-off interval between attempts |
-| `retry.back-off-multiplier` **[3.2.4 sample]** | double | | _(unknown)_; sample `1.0` | Multiplier applied to the back-off interval between attempts |
+| `name` | String | | _(none)_ | Human-readable name of the workflow |
+| `input-bindings` | List\<String\> | | _(none)_ | Input (consumer) binding of the workflow; only one is supported. Pre-set to `[input-<N>]` for workflow N (0..99) by the connector's `application.yml` |
+| `output-bindings` | List\<String\> | | _(none)_ | Output (producer) binding of the workflow; only one is supported. Pre-set to `[output-<N>]` for workflow N (0..99) by the connector's `application.yml` |
+| `transform.enabled` | boolean | `true` / `false` | `false` (connector `application.yml`); sample `true` | Enables the `transform.*` expressions. **Deprecated** (since 2.12.13): meant to be always `true` except for old micro-integrations with legacy header/payload transforms. The connector's own `application.yml` sets `false` (comment: backwards compatibility with legacy transforms); the vendor sample and the `solaceCloud` profile set `true`. Set `true` to use `transform.*` |
+| `dead-message-queue.enabled` | boolean | `true` / `false` | `false` | Republish failed messages to a dead message queue |
+| `dead-message-queue.binding` | String | binding name | _(none)_; sample `dmq-output-1` | Binding failed messages are sent to. Must be defined in `spring.cloud.stream.bindings` |
+| `retry.enabled` | boolean | `true` / `false` | `false` | Retry message publishing |
+| `retry.max-attempts` | int | | `4` | Maximum number of retry attempts |
+| `retry.back-off-initial-interval` | long | ms | `1000` | Initial back-off interval between attempts |
+| `retry.back-off-max-interval` | long | ms | `30000` | Maximum back-off interval between attempts |
+| `retry.back-off-multiplier` | double | | `1` | Multiplier applied to the back-off interval between attempts |
 | `transform.source-payload.content-type` | String | See below | `application/vnd.solace.micro-integration.unspecified` | How to interpret the source message payload |
 | `transform.target-payload.content-type` | String | See below | `application/vnd.solace.micro-integration.unspecified` | How to format the target message payload |
 | `transform.expressions[<index>].transform` | String | expression | _(none)_ | Ordered list of transform expressions to apply to messages. See [Mapping Message Headers and Payloads](https://docs.solace.com/Micro-Integrations/Self-Managed/Message-transforms.htm) |
-| `acknowledgment.publish-async` | boolean | `true` / `false` | `false` | Process publisher acknowledgments asynchronously. Both consumer and producer bindings must support this mode |
+| `transform-headers.expressions` | Map | SpEL | _(none)_ | **Deprecated** (since 2.12.13; replaced by `transform.*`). Header name -> SpEL expression. Legacy transforms |
+| `transform-payloads.expressions` | List | SpEL | _(none)_ | **Deprecated** (since 2.12.13; replaced by `transform.*`). Legacy payload transform |
+| `acknowledgment.publish-async` | boolean | `true` / `false` | `true` | Process publisher acknowledgments asynchronously. Both consumer and producer bindings must support this mode |
 | `acknowledgment.back-pressure-threshold` | int | `-1` or `>= 1` | `-1` | Max outstanding unacknowledged messages. `-1` = disabled. Consumption pauses when threshold is reached |
-| `acknowledgment.publish-timeout` | int | `>= 1` | `600000` | Max time (ms) to wait for async publisher acks. `-1` = wait indefinitely |
+| `acknowledgment.publish-timeout` | int | `>= 1` | `10` | Timeout (ms) to wait for a publish acknowledgment. `-1` = wait indefinitely |
 
 **Content type values:**
 
@@ -775,7 +806,7 @@ target['headers']['routing'] = #joinString('/', source['payload']['airline'], so
 > - Element ordering is **not preserved** when applying payload transformations to XML payloads.
 
 > [!NOTE]
-> **Legacy transform keys.** The older sample in this repo (`config/sample-application.yml`) uses `transform-headers.expressions` (map of header name -> SpEL) and `transform-payloads.expressions` (single-item list) with a different expression syntax (`headers.id`, `payload`). The 3.2.4 sample replaces these with `transform.*` and marks `transform.enabled: false` as deprecated. Whether `false` re-enables the legacy keys is [unverified].
+> **Legacy transform keys.** `transform-headers.expressions` and `transform-payloads.expressions` (as in the older `config/sample-application.yml`) are deprecated since 2.12.13 in favour of `transform.*`. The connector ships with `transform.enabled: false` (its `application.yml` comment: backwards compatibility with legacy transforms), so set `transform.enabled: true` to use `transform.*` expressions -- the vendor sample does. That `false` activates the legacy keys is inferred from those comments and is [unverified].
 
 **Example:**
 
@@ -826,11 +857,12 @@ solace:
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | boolean | `true` | Enable HTTP Basic auth on management endpoints. Set to `false` to allow unauthenticated access |
+| `csrf-enabled` | boolean | `false` | Unsupported: the metadata states CSRF is always disabled |
 | `users[<index>].name` | String | _(none)_ | Username for management endpoint access |
 | `users[<index>].password` | String | _(none)_ | Password for the user |
 | `users[<index>].roles` | List\<String\> | `[]` (read-only) | Roles: omit for read-only (GET only), add `admin` for read/write (GET + POST) |
 
-With security enabled, at least one user must be defined to reach the endpoints. `admin` is the only role value. **[3.2.4 sample]**
+With security enabled, at least one user must be defined to reach the endpoints. `admin` is the only role value **[3.2.4 sample]**. The connector's own `application.yml` additionally requires role `admin` for `POST` management requests (filter `default-admin`).
 
 > [!IMPORTANT]
 > `solace.connector.security.users` is a **list**. When defined in multiple sources (YAML files, env vars), the entire list is **replaced**, not merged. Define all users in one place.
@@ -890,7 +922,13 @@ Required when `leader-election.mode` is `active_standby`:
 | `session.msg-vpn` | String | _(none)_ | Management VPN name |
 | `session.client-username` | String | _(none)_ | Management session username |
 | `session.client-password` | String | _(none)_ | Management session password |
-| `session.*` | _(any)_ | | Same interface as `solace.java.*` — all properties from [Section 1](#1-solace-event-broker-connection) are available |
+| `session.connect-retries` | int | _(none)_ | Same meaning as `solace.java.connect-retries`; the metadata records no default for the management session |
+| `session.connect-retries-per-host` | int | _(none)_ | Same meaning as `solace.java.connect-retries-per-host`; no default recorded |
+| `session.reconnect-retries` | int | `-1` (framework override) | Same meaning as `solace.java.reconnect-retries` |
+| `session.reconnect-retry-wait-in-millis` | int | _(none)_ | Same meaning as `solace.java.reconnect-retry-wait-in-millis`; no default recorded |
+| `session.client-name` | String | _(none)_ | Management session client name |
+| `session.oauth2-client-registration-id` | String | _(none)_ | OAuth2 client registration for the management session |
+| `session.*` | _(any)_ | | Same interface as `solace.java.*` ([Section 1](#1-solace-event-broker-connection)). The metadata lists exactly the ten scalar keys shown above (`host`, `msg-vpn`, `client-name`, `client-username`, `client-password`, `oauth2-client-registration-id` and the four retry keys); `session.api-properties` is [unverified] |
 
 ### Failover Configuration
 
@@ -968,17 +1006,20 @@ ibm:
 
 **Prefix:** `management.*`
 
-The connector's HTTP server -- which also serves `/actuator/*` -- listens on root-level `server.port` (sample value `8090`). **[3.2.4 sample]** Set `management.server.port` only to move the actuator endpoints to a separate port (standard Spring Boot).
+The connector's HTTP server -- which also serves `/actuator/*` -- listens on root-level `server.port`, default `8090` (set by the framework override; Spring Boot's own default is `8080`). Set `management.server.port` only to move the actuator endpoints to a separate port (standard Spring Boot).
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoints.web.exposure.include` | String | `health` | Comma-separated list of actuator endpoints to expose. Common: `health,info,metrics,leaderelection`. Vendor sample list: `health,metrics,loggers,logfile,channels,env,workflows,leaderelection,bindings,info` |
+| `endpoints.web.exposure.include` | String | `health,metrics,loggers,logfile,channels,env,workflows,leaderelection,bindings,info` (framework override; Spring default `health`) | Comma-separated list of actuator endpoints to expose |
 | `endpoint.health.show-details` | String | `never` | Show health details: `never`, `when-authorized`, `always` |
-| `endpoint.health.show-components` **[3.2.4 sample]** | String | _(unknown)_; sample `never` | Show per-component health: `never`, `when-authorized`, `always` |
-| `endpoint.env.show-values` **[3.2.4 sample]** | String | _(unknown)_; sample `WHEN_AUTHORIZED` | Required for Connector-Manager integration. Must be `ALWAYS` when `solace.connector.security.enabled` is `false` |
-| `simple.metrics.export.enabled` **[3.2.4 sample]** | boolean | _(unknown)_; sample sets `true` | Enable the in-memory `simple` metrics registry |
+| `endpoint.health.show-components` **[3.2.4 sample]** | String | _(none)_; sample `never` | Show per-component health: `never`, `when-authorized`, `always` |
+| `endpoint.env.show-values` **[3.2.4 sample]** | String | `WHEN_AUTHORIZED` (framework override; Spring default `never`) | Required for Connector-Manager integration. Must be `ALWAYS` when `solace.connector.security.enabled` is `false` |
+| `endpoint.health.status.order` | List | `DOWN, OUT_OF_SERVICE, RECONNECTING, UP, UNKNOWN` (framework override) | Aggregate health ordering; `RECONNECTING` takes precedence over `UP` and `UNKNOWN` |
+| `health.jms.enabled` | boolean | `false` (connector `application.yml`) | The Spring Boot JMS health indicator is disabled; the JMS binder provides its own |
+| `endpoint.leaderelection.access` / `endpoint.workflows.access` | enum | `unrestricted` | Access level of the two custom Solace endpoints |
+| `simple.metrics.export.enabled` | boolean | `true` | Enable the in-memory `simple` metrics registry |
 | `<system>.metrics.export.enabled` **[3.2.4 sample]** | boolean | _(unknown)_; sample `false` | Enable export to a named monitoring system. See [Spring Boot metrics](https://docs.spring.io/spring-boot/docs/current/reference/html/actuator.html#actuator.metrics) |
-| `defaults.metrics.export.enabled` **[3.2.4 sample]** | boolean | _(unknown)_; sample `false` | Default for every metrics exporter not set explicitly |
+| `defaults.metrics.export.enabled` | boolean | `false` (framework override) | Default for every metrics exporter not set explicitly |
 | `info.build.enabled` | boolean | `true` | Include build info in the `/actuator/info` endpoint |
 
 **Available actuator endpoints:**
@@ -1009,6 +1050,7 @@ The Solace binder reports the following health statuses at `/actuator/health`:
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `management.health.binders.enabled` | boolean | `true` | Enable or disable binder health reporting in the health endpoint |
+| `solace.health-check.connection.reconnect-attempts-until-down` | long | `0` | Session reconnect attempts before the Solace binder health goes `DOWN`, regardless of whether the session is still reconnecting. `0` disables this behaviour |
 
 > [!TIP]
 > To expose detailed health status (not just `UP`/`DOWN`), set `management.endpoint.health.show-details: always` and include `health` in `endpoints.web.exposure.include`.
@@ -1018,7 +1060,7 @@ The Solace binder reports the following health statuses at `/actuator/health`:
 When the `metrics` actuator endpoint is enabled, the Solace binder exposes these metrics (requires Micrometer on classpath):
 
 > [!NOTE]
-> **🟡 Metric names unverified.** These metric identifiers have not been confirmed against a running `2.13.0` instance. Capture `curl -s http://localhost:8090/actuator/metrics | jq` to get the authoritative list, then look up each metric with `curl -s http://localhost:8090/actuator/metrics/<metric.name>` for its tags and type.
+> **Metric names unverified.** These metric identifiers have not been confirmed against a running connector instance. Capture `curl -s http://localhost:8090/actuator/metrics | jq` to get the authoritative list, then look up each metric with `curl -s http://localhost:8090/actuator/metrics/<metric.name>` for its tags and type.
 
 | Metric | Type | Tags | Description |
 |---|---|---|---|
@@ -1167,6 +1209,8 @@ Spring Boot uses [Logback](https://logback.qos.ch/) by default.
 | `logback.rollingpolicy.max-history` **[3.2.4 sample]** | int | Rotation periods of archives to keep. Sample: `7` (7 days with a daily pattern) |
 | `logback.rollingpolicy.total-size-cap` **[3.2.4 sample]** | Size | Total size cap for log archives. Sample: `1GB` |
 
+The connector sets `logging.level.root: warn` by default (framework override). Spring Boot defaults for the rolling policy are `max-file-size` `10MB`, `max-history` `7`, `total-size-cap` `0B` and `file-name-pattern` `${LOG_FILE}.%d{yyyy-MM-dd}.%i.gz`; the vendor sample's `100MB` / `1GB` are example values.
+
 **Common loggers for this connector:**
 
 | Logger | What It Logs |
@@ -1258,11 +1302,17 @@ SPRING_CLOUD_STREAM_BINDERS_SOLACE1_ENVIRONMENT_SOLACE_JAVA_HOST
 | Env Variable | Overrides |
 |---|---|
 | `SOLACE_JAVA_HOST` | `solace.java.host` (single-binder only) |
-| `SOLACE_JAVA_CLIENT_PASSWORD` | `solace.java.client-password` (single-binder only) |
+| `SOLACE_JAVA_CLIENTPASSWORD` | `solace.java.client-password` (single-binder only) |
 | `IBM_MQ_USER` | `ibm.mq.user` (single-binder only) |
 | `IBM_MQ_PASSWORD` | `ibm.mq.password` (single-binder only) |
+| `IBM_MQ_CONNNAME` | `ibm.mq.conn-name` (single-binder only; the form used by this repo's `docker-compose.yml`) |
+| `IBM_MQ_QUEUEMANAGER` | `ibm.mq.queue-manager` (single-binder only) |
+| `IBM_MQ_CHANNEL` | `ibm.mq.channel` (single-binder only) |
 | `SERVER_PORT` | `server.port` |
 | `LOGGING_LEVEL_ROOT` | `logging.level.root` |
+
+> [!NOTE]
+> Dashes are **removed** (not replaced) when a property name becomes an environment variable. This is Spring Boot's documented rule and matches `IBM_MQ_CONNNAME` in this repo's `docker-compose.yml`; it was not tested against the connector.
 
 > [!WARNING]
 > In multi-binder mode, overriding deeply nested binder properties via env vars produces very long variable names. Use `${PLACEHOLDER}` references inside YAML instead:
@@ -1342,7 +1392,7 @@ spring:
                 client-username: user
                 client-password: ${SOLACE_PASSWORD}
                 api-properties:
-                  SSL_VALIDATE_CERTIFICATE: false
+                  ssl_validate_certificate: false
 
         jms1:
           type: jms
@@ -1445,30 +1495,33 @@ These are internal binder headers for controlling binder behavior:
 
 ## Verification Checklist
 
-Rows and sections marked **🟡 [unverified]** in this document have not been confirmed against the JAR bundled inside connector `2.13.0`. Most of this content was derived from the `master` branch of [solace-spring-cloud](https://github.com/SolaceProducts/solace-spring-cloud) and the Solace docs website, so drift is possible.
+Rows and sections marked **[unverified]** are not covered by the metadata in the `3.2.4` jar (behaviour claims, JCSMP API-property defaults, runtime JSON, metric names, transform syntax). Property names, types and defaults in the tables were checked against that jar where it has an entry; prose descriptions of behaviour were not independently tested. Use the checks below to verify another release.
 
 Before relying on any unverified row, run one or more of the checks below.
 
 ### 1. Mechanical diff against the bundled property catalog (recommended)
 
-Spring Boot ships a canonical list of every configuration property the application accepts. Diff this against the tables in [Section 7](#7-solace-binding-level-options-consumer--producer) and [Section 8](#8-solace-connector--workflow-configuration):
+Every bundled library ships `META-INF/spring-configuration-metadata.json`. The connector is a Spring Boot fat jar, so the files sit in the nested jars under `BOOT-INF/lib/`:
 
 ```bash
-docker pull solace/solace-pubsub-connector-ibmmq:2.13.0
-CID=$(docker create solace/solace-pubsub-connector-ibmmq:2.13.0)
-docker cp "$CID:/app" ./connector-unpacked
-docker rm "$CID"
+J=pubsubplus-connector-ibmmq-3.2.4.jar
+mkdir -p x && unzip -qo "$J" 'BOOT-INF/lib/*.jar' -d x
+for j in x/BOOT-INF/lib/*.jar; do
+  unzip -p "$j" META-INF/spring-configuration-metadata.json 2>/dev/null \
+    | jq -c --arg j "$(basename "$j")" '.properties[] | {jar:$j,name,type,defaultValue,deprecation}'
+done > catalog.jsonl
 
-# Find the main JAR and dump its metadata
-JAR=$(find ./connector-unpacked -name '*.jar' | head -1)
-unzip -p "$JAR" 'META-INF/spring-configuration-metadata.json' \
-  | jq '.properties[] | {name, type, defaultValue, deprecation}'
+# the connector's own baked-in defaults
+unzip -p "$J" BOOT-INF/classes/application.yml
+unzip -p x/BOOT-INF/lib/pubsubplus-connector-framework-*.jar com/solace/connector/core/properties/override/default.yml
 ```
 
-The `defaultValue` field in each entry is authoritative. `deprecation` is populated for `@Deprecated` fields.
+For a Docker image, `docker create` and `docker cp "$CID:/app" .` first, then run the same loop over the copied jar.
+
+A `defaultValue` of null means the metadata records no default. `default.yml` and the connector's `application.yml` override the metadata for the keys listed in [Section 7](#7-solace-binding-level-options-consumer--producer) and [property-reference-3.2.4.md](property-reference-3.2.4.md).
 
 > [!TIP]
-> `generate-env-reference.ps1` (this folder) automates this check across **all** jars in the image -- the one-liner above inspects only the first jar found -- and renders the full catalog to `env-reference-<tag>.md`.
+> `generate-env-reference.ps1` (this folder) automates a similar check across **all** jars in an image and renders the full catalog to `env-reference-<tag>.md`.
 
 ### 2. Live actuator introspection (verifies the JSON samples in [Section 12](#12-spring-actuator--management-endpoint))
 
@@ -1476,7 +1529,7 @@ The `defaultValue` field in each entry is authoritative. `deprecation` is popula
 # Minimal run against a reachable Solace broker + IBM MQ (or stubs)
 docker run --rm -p 8090:8090 \
   -v "$PWD/application.yml:/app/external/spring/config/application.yml" \
-  solace/solace-pubsub-connector-ibmmq:2.13.0
+  solace/solace-pubsub-connector-ibmmq:<tag>
 
 # In another terminal:
 curl -s http://localhost:8090/actuator | jq
@@ -1488,7 +1541,7 @@ curl -s http://localhost:8090/actuator/workflows | jq
 
 ### 3. GitHub source spot-check
 
-For any unverified row, open the corresponding `SolaceConsumerProperties.java` / `SolaceProducerProperties.java` / `SolaceCommonProperties.java` in the repo on the tag that matches the Solace Spring Cloud version bundled by `2.13.0` (not `master`) and confirm the field exists with the stated default and annotations.
+For any unverified row, open the corresponding `SolaceConsumerProperties.java` / `SolaceProducerProperties.java` / `SolaceCommonProperties.java` in the repo on the tag that matches the Solace Spring Cloud version bundled by your connector release (3.2.4: binder `6.1.1`; not `master`) and confirm the field exists with the stated default and annotations.
 
 ### 4. Transform-expression smoke test (for [Section 8](#8-solace-connector--workflow-configuration))
 

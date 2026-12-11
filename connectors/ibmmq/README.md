@@ -14,6 +14,7 @@ This project captures the steps to setup Solace <> IBM MQ Connector.
 # Configuration reference
 
 - [doc.md](doc.md) -- curated configuration guide: every `application.yml` key, env var rules, examples, caveats.
+- [property-reference-3.2.4.md](property-reference-3.2.4.md) -- every connector-relevant property (type, default, description, deprecation) read from the 3.2.4 jar, plus the connector's baked-in overrides.
 - `env-reference-<tag>.md` -- exhaustive property / env var catalog generated from the connector image itself:
 
 ```
