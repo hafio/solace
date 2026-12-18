@@ -1,6 +1,6 @@
 # Solace -> MySQL sink: connections, bindings and workflows.
 # Guide: ../doc.md    Reference: ../property-reference-1.5.0.md
-# A value written ${NAME} comes from an environment variable or a secret file (doc.md, Step 3).
+# A value written ${NAME} is a password, read from the file /run/secrets/NAME (doc.md, Step 3).
 spring:
   config:
     import:
@@ -40,14 +40,14 @@ solace:
     security:
       enabled: true
       users:
-        - name: "${CONNECTOR_ADMIN_USER:admin}"
+        - name: admin
           password: "${CONNECTOR_ADMIN_PASSWORD}"
           roles:
             - admin
   java:
-    host: "${SOLACE_HOST:tcp://localhost:55555}"
-    msg-vpn: "${SOLACE_VPN:default}"
-    client-username: "${SOLACE_USERNAME}"
+    host: tcp://broker.example.com:55555
+    msg-vpn: default
+    client-username: sqlconn
     client-password: "${SOLACE_PASSWORD}"
     connect-retries: -1
     reconnect-retries: -1
@@ -55,8 +55,8 @@ solace:
 solace-persistence:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: "${MYSQL_URL:jdbc:mysql://localhost:3306/appdb?rewriteBatchedStatements=true}"
-    username: "${MYSQL_USERNAME}"
+    url: jdbc:mysql://mysql.example.com:3306/appdb?rewriteBatchedStatements=true
+    username: sqlconn
     password: "${MYSQL_PASSWORD}"
     max-db-retry: 3
     db-retry-wait-milliseconds: 3000

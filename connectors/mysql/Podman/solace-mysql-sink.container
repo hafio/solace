@@ -1,9 +1,8 @@
 # Solace -> MySQL sink connector as a rootless Podman Quadlet (../doc.md, Step 8).
 #
-# Layout expected on the host (%h is the home directory of the user running it):
-#   %h/solace-mysql-sink/config/   application-operator.yml, application-db-processor.yml, mapper/
-#   %h/solace-mysql-sink/log/      empty, writable
-# Podman secrets expected: SOLACE_PASSWORD, MYSQL_PASSWORD, CONNECTOR_ADMIN_PASSWORD
+# No environment variables: the config files and the passwords are Podman secrets,
+# each mounted as one file. Create the six secrets first (doc.md, Step 8).
+# The only host directory is %h/solace-mysql-sink/log (%h = home of the user running it).
 #
 # Install: copy this file to ~/.config/containers/systemd/ and reload systemd.
 
@@ -33,21 +32,18 @@ Network=bridge
 # Health and management endpoints, on the host's loopback only.
 PublishPort=127.0.0.1:8090:8090
 
-# Inside the container "localhost" is the container itself: name the real hosts.
-Environment=SOLACE_HOST=tcp://host.containers.internal:55555
-Environment=SOLACE_VPN=default
-Environment=SOLACE_USERNAME=sqlconn
-Environment=MYSQL_URL=jdbc:mysql://host.containers.internal:3306/appdb?rewriteBatchedStatements=true
-Environment=MYSQL_USERNAME=sqlconn
-Environment=CONNECTOR_ADMIN_USER=admin
+# Config files. One line per mapper file.
+Secret=solace-mysql-sink-operator,type=mount,target=/config/Config/application-operator.yml,uid=1000,gid=1000,mode=0400
+Secret=solace-mysql-sink-db-processor,type=mount,target=/config/Config/application-db-processor.yml,uid=1000,gid=1000,mode=0400
+Secret=solace-mysql-sink-mapper-order-event,type=mount,target=/config/Config/mapper/event_order_event_mapper.yml,uid=1000,gid=1000,mode=0400
 
-# Each secret becomes a file, read by "optional:configtree:/run/secrets/" in application-operator.yml.
-Secret=SOLACE_PASSWORD,type=mount,target=/run/secrets/SOLACE_PASSWORD,uid=1000,gid=1000,mode=0400
-Secret=MYSQL_PASSWORD,type=mount,target=/run/secrets/MYSQL_PASSWORD,uid=1000,gid=1000,mode=0400
-Secret=CONNECTOR_ADMIN_PASSWORD,type=mount,target=/run/secrets/CONNECTOR_ADMIN_PASSWORD,uid=1000,gid=1000,mode=0400
+# Passwords, read by "optional:configtree:/run/secrets/" in application-operator.yml.
+# The file name under /run/secrets must be the ${NAME} used in that file.
+Secret=solace-mysql-sink-solace-password,type=mount,target=/run/secrets/SOLACE_PASSWORD,uid=1000,gid=1000,mode=0400
+Secret=solace-mysql-sink-mysql-password,type=mount,target=/run/secrets/MYSQL_PASSWORD,uid=1000,gid=1000,mode=0400
+Secret=solace-mysql-sink-admin-password,type=mount,target=/run/secrets/CONNECTOR_ADMIN_PASSWORD,uid=1000,gid=1000,mode=0400
 
-# :Z relabels the directory for SELinux, private to this container.
-Volume=%h/solace-mysql-sink/config:/config/Config:ro,Z
+# Log files. :Z relabels the directory for SELinux, private to this container.
 Volume=%h/solace-mysql-sink/log:/log/connector:Z
 
 [Service]

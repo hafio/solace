@@ -129,46 +129,43 @@ Table design tips:
 
 ## Step 3. Set the connections
 
-In [`config/application-operator.yml`](config/application-operator.yml):
+In [`config/application-operator.yml`](config/application-operator.yml), set the broker and database details:
 
 ```yaml
 solace:
   java:
-    host: "${SOLACE_HOST:tcp://localhost:55555}"
-    msg-vpn: "${SOLACE_VPN:default}"
-    client-username: "${SOLACE_USERNAME}"
+    host: tcp://broker.example.com:55555   # tcps:// for TLS; comma-separate hosts for HA
+    msg-vpn: default
+    client-username: sqlconn               # from Step 1
     client-password: "${SOLACE_PASSWORD}"
-    connect-retries: -1          # keep trying at startup
-    reconnect-retries: -1        # keep trying after a disconnect
+    connect-retries: -1                    # keep trying at startup
+    reconnect-retries: -1                  # keep trying after a disconnect
 
 solace-persistence:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: "${MYSQL_URL:jdbc:mysql://localhost:3306/appdb?rewriteBatchedStatements=true}"
-    username: "${MYSQL_USERNAME}"
+    url: jdbc:mysql://mysql.example.com:3306/appdb?rewriteBatchedStatements=true
+    username: sqlconn                      # from Step 2
     password: "${MYSQL_PASSWORD}"
 ```
 
-`${NAME:default}` is replaced at startup. Give each value in one of two ways:
+Keep `rewriteBatchedStatements=true` in the URL for fast batch inserts.
 
-| Way | How | Use for |
-|---|---|---|
-| Environment variable | `NAME=value` in the connector's environment | Hosts, usernames |
-| Secret file | A file `/run/secrets/NAME` containing only the value | Passwords, in a container |
+Passwords are not written in this file. At startup each `${NAME}` is replaced with the content of the file `/run/secrets/NAME`, which holds only the password. Step 8 shows how each platform puts the files there.
 
-| Variable | Meaning | Example |
-|---|---|---|
-| `SOLACE_HOST` | Broker URL. `tcps://` for TLS; comma-separate hosts for HA | `tcp://broker:55555` |
-| `SOLACE_VPN` | Message VPN | `default` |
-| `SOLACE_USERNAME`, `SOLACE_PASSWORD` | Client username from Step 1 | `sqlconn` |
-| `MYSQL_URL` | JDBC URL. Keep `rewriteBatchedStatements=true` for fast batch inserts | `jdbc:mysql://db:3306/appdb?rewriteBatchedStatements=true` |
-| `MYSQL_USERNAME`, `MYSQL_PASSWORD` | Database user from Step 2 | `sqlconn` |
-| `CONNECTOR_ADMIN_USER`, `CONNECTOR_ADMIN_PASSWORD` | Login for the connector's own HTTP endpoints | `admin` |
+| File in `/run/secrets/` | Password for |
+|---|---|
+| `SOLACE_PASSWORD` | The client username from Step 1 |
+| `MYSQL_PASSWORD` | The database user from Step 2 |
+| `CONNECTOR_ADMIN_PASSWORD` | User `admin` of the connector's own HTTP endpoints |
 
-The same file defines the login for the connector's HTTP endpoints under `solace.connector.security.users`. Role `admin` allows changes; a user without roles is read-only.
+The same file defines that `admin` login under `solace.connector.security.users`. Role `admin` allows changes; a user without roles is read-only.
 
 > [!WARNING]
 > Do not write passwords into the YAML files.
+
+> [!NOTE]
+> Inside a container `localhost` is the container itself. Use the real host names of the broker and MySQL.
 
 ## Step 4. Define the workflow
 
@@ -319,7 +316,7 @@ The connector delivers **at least once**: after a crash or failover a message ca
 
 ## Step 8. Run the connector
 
-Pick one of the four ways below. All of them use the same three config files and the same variables from Step 3.
+Pick one of the four ways below. All of them use the same three config files and the three password files from Step 3. The container samples set no environment variables: everything is delivered as files.
 
 What the image expects:
 
@@ -327,18 +324,15 @@ What the image expects:
 |---|---|
 | `/config/Config/` | `application-operator.yml`, `application-db-processor.yml`, `mapper/` |
 | `/config/dependencies/` | Optional extra jars. Not needed for MySQL |
-| `/run/secrets/` | One file per password, named after its variable |
+| `/run/secrets/` | One file per password, named as in Step 3 |
 | `/log/connector/` | Log files (`runtime.log`). The same lines also go to the console |
 | Port `8090` | Health and management endpoints |
-
-> [!NOTE]
-> Inside a container `localhost` is the container itself. Use the real host names of the broker and MySQL.
 
 All three container samples run the connector as a non-root user, read-only, with no capabilities. None defines a health check: `/actuator/health` needs a login, and a check would have to carry the password.
 
 ### With Docker Compose
 
-File: [`docker-compose.yml`](docker-compose.yml).
+File: [`docker-compose.yml`](docker-compose.yml). Config files are mounted as Compose `configs`, passwords as Compose `secrets`.
 
 1. Load the image:
 
@@ -347,7 +341,7 @@ docker load -i pubsubplus-connector-database-sqlv1.5.0.tar
 ```
 
 2. Create `log/` and `secrets/` next to `docker-compose.yml`. In `secrets/`, create one file per password, containing only the password: `SOLACE_PASSWORD`, `MYSQL_PASSWORD`, `CONNECTOR_ADMIN_PASSWORD`.
-3. In `docker-compose.yml`, set the hosts and usernames under `environment`, and `user` to the owner of `log/` and `secrets/`. With rootless `podman compose`, also add `userns_mode: keep-id` to the service.
+3. In `docker-compose.yml`, set `user` to the owner of `log/`. That user must also be able to read `config/` and `secrets/`. With rootless `podman compose`, also add `userns_mode: keep-id` to the service.
 4. Start it and watch the log:
 
 ```bash
@@ -355,28 +349,31 @@ docker compose up -d
 docker compose logs -f
 ```
 
+After a config or password change, execute `docker compose up -d --force-recreate`.
+
 ### With Podman Quadlet
 
-File: [`Podman/solace-mysql-sink.container`](Podman/solace-mysql-sink.container). It runs the connector as a rootless systemd user service.
+File: [`Podman/solace-mysql-sink.container`](Podman/solace-mysql-sink.container). It runs the connector as a rootless systemd user service. Config files and passwords are all Podman secrets, each mounted as one file.
 
-1. Load the image, then create the folders and copy the configuration:
+1. Load the image and create the log folder:
 
 ```bash
 podman load -i pubsubplus-connector-database-sqlv1.5.0.tar
 mkdir -p ~/solace-mysql-sink/log
-cp -r config ~/solace-mysql-sink/
 ```
 
-2. Create one Podman secret per password, each from a file that contains only the password:
+2. Create the six secrets. Each password file contains only the password:
 
 ```bash
-podman secret create SOLACE_PASSWORD secrets/SOLACE_PASSWORD
-podman secret create MYSQL_PASSWORD secrets/MYSQL_PASSWORD
-podman secret create CONNECTOR_ADMIN_PASSWORD secrets/CONNECTOR_ADMIN_PASSWORD
+podman secret create solace-mysql-sink-operator             config/application-operator.yml
+podman secret create solace-mysql-sink-db-processor         config/application-db-processor.yml
+podman secret create solace-mysql-sink-mapper-order-event   config/mapper/event_order_event_mapper.yml
+podman secret create solace-mysql-sink-solace-password      secrets/SOLACE_PASSWORD
+podman secret create solace-mysql-sink-mysql-password       secrets/MYSQL_PASSWORD
+podman secret create solace-mysql-sink-admin-password       secrets/CONNECTOR_ADMIN_PASSWORD
 ```
 
-3. In the `.container` file, set the hosts and usernames on the `Environment=` lines.
-4. Install and start it:
+3. Install and start it:
 
 ```bash
 mkdir -p ~/.config/containers/systemd
@@ -384,6 +381,13 @@ cp Podman/solace-mysql-sink.container ~/.config/containers/systemd/
 systemctl --user daemon-reload
 systemctl --user start solace-mysql-sink.service
 journalctl --user -u solace-mysql-sink.service -f
+```
+
+After a config or password change, replace the secret and restart:
+
+```bash
+podman secret create --replace solace-mysql-sink-operator config/application-operator.yml
+systemctl --user restart solace-mysql-sink.service
 ```
 
 The service starts with the user's session. To start it at boot without a login, execute `loginctl enable-linger` once as that user.
@@ -396,7 +400,7 @@ File: [`Kubernetes/deploy-sample.yaml`](Kubernetes/deploy-sample.yaml). One file
 |---|---|
 | `Namespace` | `solace-mysql-sink`, enforcing the `restricted` Pod Security Standard |
 | `Secret` | The three passwords **and** the three config files |
-| `Deployment` | One connector pod. Mounts the Secret twice: config files at `/config/Config`, passwords at `/run/secrets` |
+| `Deployment` | One connector pod, no `env`. Mounts the Secret twice: config files at `/config/Config`, passwords at `/run/secrets` |
 | `Service` | Port `8090`, inside the cluster only |
 
 1. Push the image to a registry the cluster can pull from:
@@ -441,7 +445,7 @@ kubectl -n solace-mysql-sink create secret generic solace-mysql-sink \
 
 ### As a jar
 
-Set the variables from Step 3 in the environment, then:
+There is no `/run/secrets` here. Set the three passwords from Step 3 as environment variables of the same names, then:
 
 ```bash
 java -cp solace-db-connector.jar \
@@ -501,6 +505,7 @@ Use the next free number `N` (1 to 19) and repeat:
 3. `solace.connector.workflows.N` with `enabled: true` and the `solace_destination` expression (Step 4).
 4. `solace-db-sql.bindings.output-N.producer.entities.<entity>` (Step 5).
 5. `mapper/event_<entity>_mapper.yml` (Step 6).
+6. Mount the new mapper file (Step 8): a `configs` entry in Compose, a secret and a `Secret=` line in Quadlet, or a Secret key and an `items` entry in Kubernetes.
 
 Restart the connector. Each workflow has its own queue, so one slow or failing table does not hold up the others.
 
@@ -513,8 +518,8 @@ Restart the connector. Each workflow has its own queue, so one slow or failing t
 | Log shows `EntityConfig ... not found` or `Read from mapper file ERROR` | Mapper file name or location is wrong | `mapper/event_<entity>_mapper.yml` beside `application-operator.yml`; entity name identical in Steps 5 and 6 |
 | Message fails with an unknown-topic error | Topic does not match any `topics` pattern, or the `solace_destination` expression is missing | Align `topics` with the subscription (Step 5); add the expression (Step 4) |
 | A column is `NULL` unexpectedly | Wrong `source-xpath`, or a header that was not copied | Check the path against a real message (Step 6); add the header expression (Step 4) |
-| `Communications link failure` or the broker connection keeps retrying | `localhost` used inside a container, or a firewall | Use real host names (Step 8) |
-| `Could not resolve placeholder 'NAME'` at startup | A `${NAME}` value was not supplied | Set the environment variable or create the secret file (Step 3) |
+| `Communications link failure` or the broker connection keeps retrying | `localhost` used inside a container, or a firewall | Use real host names (Step 3) |
+| `Could not resolve placeholder 'NAME'` at startup | The password file `/run/secrets/NAME` is missing or unreadable | Check the secret and its mount (Steps 3 and 8) |
 | `401` from `/actuator/...` | No user defined, or wrong password | `solace.connector.security.users` (Step 3) |
 | Stored payload differs from the message | Special-character escaping | Step 9, item 5 |
 

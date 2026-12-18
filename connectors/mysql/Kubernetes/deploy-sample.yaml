@@ -4,7 +4,10 @@
 # Before applying:
 #   1. Push the image to a registry the cluster can pull from; set "image" in the Deployment.
 #   2. Replace every <...> placeholder.
-#   3. Edit the three config files inside the Secret for your topics and table (Steps 3 to 7).
+#   3. Edit the three config files inside the Secret: hosts and usernames (Step 3),
+#      topics and table (Steps 4 to 7).
+#
+# No environment variables are used: everything arrives as files mounted from the Secret.
 #
 # Do not commit this file once it holds real passwords.
 apiVersion: v1
@@ -71,14 +74,14 @@ stringData:
         security:
           enabled: true
           users:
-            - name: "${CONNECTOR_ADMIN_USER:admin}"
+            - name: admin
               password: "${CONNECTOR_ADMIN_PASSWORD}"
               roles:
                 - admin
       java:
-        host: "${SOLACE_HOST:tcp://localhost:55555}"
-        msg-vpn: "${SOLACE_VPN:default}"
-        client-username: "${SOLACE_USERNAME}"
+        host: tcp://broker.example.com:55555
+        msg-vpn: default
+        client-username: sqlconn
         client-password: "${SOLACE_PASSWORD}"
         connect-retries: -1
         reconnect-retries: -1
@@ -86,8 +89,8 @@ stringData:
     solace-persistence:
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: "${MYSQL_URL:jdbc:mysql://localhost:3306/appdb?rewriteBatchedStatements=true}"
-        username: "${MYSQL_USERNAME}"
+        url: jdbc:mysql://mysql.example.com:3306/appdb?rewriteBatchedStatements=true
+        username: sqlconn
         password: "${MYSQL_PASSWORD}"
         max-db-retry: 3
         db-retry-wait-milliseconds: 3000
@@ -202,19 +205,6 @@ spec:
           capabilities:
             drop:
             - ALL
-        env:
-        - name: SOLACE_HOST
-          value: tcp://<BROKER_HOST>:55555
-        - name: SOLACE_VPN
-          value: default
-        - name: SOLACE_USERNAME
-          value: sqlconn
-        - name: MYSQL_URL
-          value: jdbc:mysql://<MYSQL_HOST>:3306/appdb?rewriteBatchedStatements=true
-        - name: MYSQL_USERNAME
-          value: sqlconn
-        - name: CONNECTOR_ADMIN_USER
-          value: admin
         ports:
         - name: management
           containerPort: 8090

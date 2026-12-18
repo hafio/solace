@@ -1,10 +1,11 @@
 # Solace -> MySQL sink connector (doc.md, Step 8).
+# No environment variables: config files arrive as "configs", passwords as "secrets".
 # Before the first start: create ./secrets/<NAME> files and an empty ./log directory.
 services:
 
   solace-mysql-sink:
     image: pubsubplus-connector-database-sql:v1.5.0
-    # Non-root. Set to the UID:GID that owns ./log and ./secrets.
+    # Non-root. Set to the UID:GID that owns ./log and can read ./config and ./secrets.
     user: "1000:1000"
     privileged: false
     read_only: true
@@ -14,27 +15,28 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp
-    environment:
-      # Inside the container "localhost" is the container itself: name the real hosts.
-      SOLACE_HOST: tcp://host.docker.internal:55555
-      SOLACE_VPN: default
-      SOLACE_USERNAME: sqlconn
-      MYSQL_URL: jdbc:mysql://host.docker.internal:3306/appdb?rewriteBatchedStatements=true
-      MYSQL_USERNAME: sqlconn
-      CONNECTOR_ADMIN_USER: admin
+    # Lets application-operator.yml name the Docker host as host.docker.internal.
     extra_hosts:
       - host.docker.internal:host-gateway
+    configs:
+      - source: application-operator
+        target: /config/Config/application-operator.yml
+      - source: application-db-processor
+        target: /config/Config/application-db-processor.yml
+      # One entry per mapper file
+      - source: mapper-order-event
+        target: /config/Config/mapper/event_order_event_mapper.yml
+    # Read by "optional:configtree:/run/secrets/" in config/application-operator.yml.
     secrets:
-      - SOLACE_PASSWORD
-      - MYSQL_PASSWORD
-      - CONNECTOR_ADMIN_PASSWORD
+      - source: SOLACE_PASSWORD
+        target: /run/secrets/SOLACE_PASSWORD
+      - source: MYSQL_PASSWORD
+        target: /run/secrets/MYSQL_PASSWORD
+      - source: CONNECTOR_ADMIN_PASSWORD
+        target: /run/secrets/CONNECTOR_ADMIN_PASSWORD
     ports:
       - "127.0.0.1:8090:8090"
     volumes:
-      - type: bind
-        source: ./config/
-        target: /config/Config/
-        read_only: true
       - type: bind
         source: ./log/
         target: /log/connector/
@@ -44,8 +46,14 @@ networks:
   default:
     driver: bridge
 
-# Each secret is mounted as /run/secrets/<NAME> and read by
-# "optional:configtree:/run/secrets/" in config/application-operator.yml.
+configs:
+  application-operator:
+    file: ./config/application-operator.yml
+  application-db-processor:
+    file: ./config/application-db-processor.yml
+  mapper-order-event:
+    file: ./config/mapper/event_order_event_mapper.yml
+
 secrets:
   SOLACE_PASSWORD:
     file: ./secrets/SOLACE_PASSWORD
