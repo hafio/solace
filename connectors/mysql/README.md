@@ -18,6 +18,8 @@ Covers connector image `pubsubplus-connector-database-sql:v1.5.0`.
 5. Create `log/` and `secrets/`; put one file per password in `secrets/` ([Step 8](doc.md#step-8-run-the-connector)).
 6. Execute `docker compose up -d`, then publish a test message ([Step 9](doc.md#step-9-test-and-verify)).
 
+Podman Quadlet and Kubernetes: same steps 1 to 4, then follow [Step 8](doc.md#step-8-run-the-connector).
+
 # Files
 
 | Path | Purpose |
@@ -26,7 +28,9 @@ Covers connector image `pubsubplus-connector-database-sql:v1.5.0`.
 | `config/application-db-processor.yml` | Topic to SQL mapping |
 | `config/mapper/event_order_event_mapper.yml` | Message field to SQL parameter mapping |
 | `sql/schema.sql` | Example table |
-| `docker-compose.yml` | Runs the connector as a non-root, read-only container |
+| `docker-compose.yml` | Docker Compose: runs the connector as a non-root, read-only container |
+| `Podman/solace-mysql-sink.container` | Podman Quadlet: the same as a rootless systemd user service |
+| `Kubernetes/deploy-sample.yaml` | Kubernetes: Namespace, Secret (config files and passwords), Deployment, Service in one file |
 
 The sample files implement the order-event example used throughout `doc.md`. `secrets/`, `log/` and `*.tar` are git-ignored.
 

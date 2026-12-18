@@ -1,0 +1,59 @@
+# Solace -> MySQL sink connector as a rootless Podman Quadlet (../doc.md, Step 8).
+#
+# Layout expected on the host (%h is the home directory of the user running it):
+#   %h/solace-mysql-sink/config/   application-operator.yml, application-db-processor.yml, mapper/
+#   %h/solace-mysql-sink/log/      empty, writable
+# Podman secrets expected: SOLACE_PASSWORD, MYSQL_PASSWORD, CONNECTOR_ADMIN_PASSWORD
+#
+# Install: copy this file to ~/.config/containers/systemd/ and reload systemd.
+
+[Unit]
+Description=Solace to MySQL sink connector
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=solace-mysql-sink
+# "podman load" stores the image under localhost/. Confirm with "podman images".
+Image=localhost/pubsubplus-connector-database-sql:v1.5.0
+Pull=never
+
+# Posture: non-root, unprivileged, no capabilities, read-only root, bridge network.
+# keep-id maps the host user to UID/GID 1000 in the container, so it can write log/.
+User=1000
+Group=1000
+UserNS=keep-id:uid=1000,gid=1000
+PodmanArgs=--privileged=false
+DropCapability=ALL
+NoNewPrivileges=true
+# Read-only root; Podman still provides a writable tmpfs on /tmp and /run.
+ReadOnly=true
+ReadOnlyTmpfs=true
+Network=bridge
+# Health and management endpoints, on the host's loopback only.
+PublishPort=127.0.0.1:8090:8090
+
+# Inside the container "localhost" is the container itself: name the real hosts.
+Environment=SOLACE_HOST=tcp://host.containers.internal:55555
+Environment=SOLACE_VPN=default
+Environment=SOLACE_USERNAME=sqlconn
+Environment=MYSQL_URL=jdbc:mysql://host.containers.internal:3306/appdb?rewriteBatchedStatements=true
+Environment=MYSQL_USERNAME=sqlconn
+Environment=CONNECTOR_ADMIN_USER=admin
+
+# Each secret becomes a file, read by "optional:configtree:/run/secrets/" in application-operator.yml.
+Secret=SOLACE_PASSWORD,type=mount,target=/run/secrets/SOLACE_PASSWORD,uid=1000,gid=1000,mode=0400
+Secret=MYSQL_PASSWORD,type=mount,target=/run/secrets/MYSQL_PASSWORD,uid=1000,gid=1000,mode=0400
+Secret=CONNECTOR_ADMIN_PASSWORD,type=mount,target=/run/secrets/CONNECTOR_ADMIN_PASSWORD,uid=1000,gid=1000,mode=0400
+
+# :Z relabels the directory for SELinux, private to this container.
+Volume=%h/solace-mysql-sink/config:/config/Config:ro,Z
+Volume=%h/solace-mysql-sink/log:/log/connector:Z
+
+[Service]
+Restart=always
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

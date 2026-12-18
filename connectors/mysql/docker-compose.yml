@@ -40,6 +40,10 @@ services:
         target: /log/connector/
     restart: unless-stopped
 
+networks:
+  default:
+    driver: bridge
+
 # Each secret is mounted as /run/secrets/<NAME> and read by
 # "optional:configtree:/run/secrets/" in config/application-operator.yml.
 secrets:

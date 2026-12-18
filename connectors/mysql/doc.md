@@ -7,7 +7,7 @@
 > **Every key, type and default:** [property-reference-1.5.0.md](property-reference-1.5.0.md).
 
 > [!IMPORTANT]
-> **Verification status.** Key names, defaults and file conventions were read from the jar. The mapping approach (Steps 4 to 6) follows a configuration that ran successfully. The sample files in this folder and `docker-compose.yml` were written for this guide and have not been run as a set. Statements tagged **[unverified]** were deduced from the jar only.
+> **Verification status.** Key names, defaults and file conventions were read from the jar. The mapping approach (Steps 4 to 6) follows a configuration that ran successfully. The sample files in this folder, including the Compose, Quadlet and Kubernetes files, were written for this guide and have not been run as a set. Statements tagged **[unverified]** were deduced from the jar only.
 
 ## Contents
 
@@ -62,7 +62,7 @@ The running example stores order events:
 | Connector image | `pubsubplus-connector-database-sqlv1.5.0.tar`, supplied by Solace. Contains Java 21 and the MySQL driver |
 | Solace event broker | Messaging port (default `55555`) reachable from the connector; rights to create queues |
 | MySQL 8.0+ | Rights to create a table and a user |
-| Docker or Podman with Compose | Or Java 17+ to run the jar directly |
+| Somewhere to run it | Docker Compose, Podman (Quadlet) or Kubernetes; or Java 17+ to run the jar directly |
 
 ## Files you will edit
 
@@ -74,7 +74,9 @@ mysql/
 |   +-- mapper/
 |       +-- event_order_event_mapper.yml  Step 6: message field -> SQL parameter
 |-- sql/schema.sql                        Step 2: table
-+-- docker-compose.yml                    Step 8: run
+|-- docker-compose.yml                    Step 8: run with Docker Compose
+|-- Podman/solace-mysql-sink.container    Step 8: run with Podman Quadlet
++-- Kubernetes/deploy-sample.yaml         Step 8: run on Kubernetes
 ```
 
 The three files in `config/` must stay together: the connector finds the other two relative to `application-operator.yml`.
@@ -317,7 +319,26 @@ The connector delivers **at least once**: after a crash or failover a message ca
 
 ## Step 8. Run the connector
 
-### As a container
+Pick one of the four ways below. All of them use the same three config files and the same variables from Step 3.
+
+What the image expects:
+
+| Path in the container | Content |
+|---|---|
+| `/config/Config/` | `application-operator.yml`, `application-db-processor.yml`, `mapper/` |
+| `/config/dependencies/` | Optional extra jars. Not needed for MySQL |
+| `/run/secrets/` | One file per password, named after its variable |
+| `/log/connector/` | Log files (`runtime.log`). The same lines also go to the console |
+| Port `8090` | Health and management endpoints |
+
+> [!NOTE]
+> Inside a container `localhost` is the container itself. Use the real host names of the broker and MySQL.
+
+All three container samples run the connector as a non-root user, read-only, with no capabilities. None defines a health check: `/actuator/health` needs a login, and a check would have to carry the password.
+
+### With Docker Compose
+
+File: [`docker-compose.yml`](docker-compose.yml).
 
 1. Load the image:
 
@@ -326,7 +347,7 @@ docker load -i pubsubplus-connector-database-sqlv1.5.0.tar
 ```
 
 2. Create `log/` and `secrets/` next to `docker-compose.yml`. In `secrets/`, create one file per password, containing only the password: `SOLACE_PASSWORD`, `MYSQL_PASSWORD`, `CONNECTOR_ADMIN_PASSWORD`.
-3. In [`docker-compose.yml`](docker-compose.yml), set the hosts and usernames under `environment`, and `user` to the owner of `log/` and `secrets/`.
+3. In `docker-compose.yml`, set the hosts and usernames under `environment`, and `user` to the owner of `log/` and `secrets/`. With rootless `podman compose`, also add `userns_mode: keep-id` to the service.
 4. Start it and watch the log:
 
 ```bash
@@ -334,17 +355,89 @@ docker compose up -d
 docker compose logs -f
 ```
 
-What the image expects:
+### With Podman Quadlet
 
-| Path in the container | Content |
+File: [`Podman/solace-mysql-sink.container`](Podman/solace-mysql-sink.container). It runs the connector as a rootless systemd user service.
+
+1. Load the image, then create the folders and copy the configuration:
+
+```bash
+podman load -i pubsubplus-connector-database-sqlv1.5.0.tar
+mkdir -p ~/solace-mysql-sink/log
+cp -r config ~/solace-mysql-sink/
+```
+
+2. Create one Podman secret per password, each from a file that contains only the password:
+
+```bash
+podman secret create SOLACE_PASSWORD secrets/SOLACE_PASSWORD
+podman secret create MYSQL_PASSWORD secrets/MYSQL_PASSWORD
+podman secret create CONNECTOR_ADMIN_PASSWORD secrets/CONNECTOR_ADMIN_PASSWORD
+```
+
+3. In the `.container` file, set the hosts and usernames on the `Environment=` lines.
+4. Install and start it:
+
+```bash
+mkdir -p ~/.config/containers/systemd
+cp Podman/solace-mysql-sink.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start solace-mysql-sink.service
+journalctl --user -u solace-mysql-sink.service -f
+```
+
+The service starts with the user's session. To start it at boot without a login, execute `loginctl enable-linger` once as that user.
+
+### On Kubernetes
+
+File: [`Kubernetes/deploy-sample.yaml`](Kubernetes/deploy-sample.yaml). One file with four objects:
+
+| Object | Purpose |
 |---|---|
-| `/config/Config/` | `application-operator.yml`, `application-db-processor.yml`, `mapper/` |
-| `/config/dependencies/` | Optional extra jars. Not needed for MySQL |
-| `/log/connector/` | Log files (`runtime.log`) |
-| Port `8090` | Health and management endpoints |
+| `Namespace` | `solace-mysql-sink`, enforcing the `restricted` Pod Security Standard |
+| `Secret` | The three passwords **and** the three config files |
+| `Deployment` | One connector pod. Mounts the Secret twice: config files at `/config/Config`, passwords at `/run/secrets` |
+| `Service` | Port `8090`, inside the cluster only |
 
-> [!NOTE]
-> Inside a container `localhost` is the container itself. Use the real host names of the broker and MySQL, or `host.docker.internal` as in the sample. Rootless Podman: add `userns_mode: keep-id` to the service.
+1. Push the image to a registry the cluster can pull from:
+
+```bash
+docker load -i pubsubplus-connector-database-sqlv1.5.0.tar
+docker tag pubsubplus-connector-database-sql:v1.5.0 <REGISTRY>/pubsubplus-connector-database-sql:v1.5.0
+docker push <REGISTRY>/pubsubplus-connector-database-sql:v1.5.0
+```
+
+2. In `deploy-sample.yaml`: set `image`, replace every `<...>` placeholder, and edit the config files inside the Secret as in Steps 3 to 7.
+3. Apply it and watch the log:
+
+```bash
+kubectl apply -f Kubernetes/deploy-sample.yaml
+kubectl -n solace-mysql-sink logs -f deploy/solace-mysql-sink
+```
+
+4. For Step 9, reach port `8090` through a port-forward:
+
+```bash
+kubectl -n solace-mysql-sink port-forward svc/solace-mysql-sink 8090:8090
+```
+
+Good to know:
+
+- **A second table** needs one more Secret key for its mapper file and one more `items` entry in the Deployment's `config` volume, with `path: mapper/event_<entity>_mapper.yml`. Secret keys cannot contain `/`.
+- **A changed Secret** is not picked up by a running pod. Execute `kubectl -n solace-mysql-sink rollout restart deploy/solace-mysql-sink`.
+- **To keep passwords out of the YAML file**, delete the Secret from `deploy-sample.yaml`, apply the file, then create the Secret from the files:
+
+```bash
+kubectl -n solace-mysql-sink create secret generic solace-mysql-sink \
+  --from-file=config/application-operator.yml \
+  --from-file=config/application-db-processor.yml \
+  --from-file=config/mapper/event_order_event_mapper.yml \
+  --from-file=secrets/SOLACE_PASSWORD \
+  --from-file=secrets/MYSQL_PASSWORD \
+  --from-file=secrets/CONNECTOR_ADMIN_PASSWORD
+```
+
+- **Keep `replicas: 1`.** For a standby instance see "Going further".
 
 ### As a jar
 

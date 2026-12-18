@@ -1,0 +1,296 @@
+# Solace -> MySQL sink connector on Kubernetes (../doc.md, Step 8).
+# One file, four objects: Namespace, Secret, Deployment, Service.
+#
+# Before applying:
+#   1. Push the image to a registry the cluster can pull from; set "image" in the Deployment.
+#   2. Replace every <...> placeholder.
+#   3. Edit the three config files inside the Secret for your topics and table (Steps 3 to 7).
+#
+# Do not commit this file once it holds real passwords.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: solace-mysql-sink
+  labels:
+    # The pod below meets the "restricted" Pod Security Standard.
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Everything the connector reads, in one Secret: the passwords and the config files.
+# The Deployment mounts it twice: config files at /config/Config, passwords at /run/secrets.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: solace-mysql-sink
+  namespace: solace-mysql-sink
+type: Opaque
+stringData:
+  # Passwords. Each becomes the file /run/secrets/<KEY>, read by
+  # "optional:configtree:/run/secrets/" in application-operator.yml.
+  SOLACE_PASSWORD: "<SOLACE_PASSWORD>"
+  MYSQL_PASSWORD: "<MYSQL_PASSWORD>"
+  CONNECTOR_ADMIN_PASSWORD: "<CONNECTOR_ADMIN_PASSWORD>"
+
+  # Same content as ../config/application-operator.yml
+  application-operator.yml: |-
+    spring:
+      config:
+        import:
+          - application-db-processor.yml           # topic -> SQL mapping (Step 5)
+          - optional:configtree:/run/secrets/      # passwords mounted as files (Step 3)
+      application:
+        name: solace-mysql-sink
+      cloud:
+        stream:
+          bindings:
+            input-0:
+              destination: q.order.created         # existing queue (Step 1)
+              binder: solace
+              consumer:
+                batch-mode: true
+                concurrency: 1
+            output-0:
+              destination: order_event             # label for the sink binding
+              binder: solace-db-sql
+          solace:
+            bindings:
+              input-0:
+                consumer:
+                  batch-max-size: 50
+                  batch-timeout: 1000
+                  batch-wait-strategy: respect-timeout
+
+    solace:
+      connector:
+        workflows:
+          0:
+            enabled: true
+            transform:
+              expressions:
+                # Required: the sink reads the published topic from this header.
+                - transform: "target['headers']['solace_destination'] = source['headers']['solace_destination']"
+        security:
+          enabled: true
+          users:
+            - name: "${CONNECTOR_ADMIN_USER:admin}"
+              password: "${CONNECTOR_ADMIN_PASSWORD}"
+              roles:
+                - admin
+      java:
+        host: "${SOLACE_HOST:tcp://localhost:55555}"
+        msg-vpn: "${SOLACE_VPN:default}"
+        client-username: "${SOLACE_USERNAME}"
+        client-password: "${SOLACE_PASSWORD}"
+        connect-retries: -1
+        reconnect-retries: -1
+
+    solace-persistence:
+      datasource:
+        driver-class-name: com.mysql.cj.jdbc.Driver
+        url: "${MYSQL_URL:jdbc:mysql://localhost:3306/appdb?rewriteBatchedStatements=true}"
+        username: "${MYSQL_USERNAME}"
+        password: "${MYSQL_PASSWORD}"
+        max-db-retry: 3
+        db-retry-wait-milliseconds: 3000
+        hikari:
+          minimum-idle: 1
+          maximum-pool-size: 4
+          connection-timeout: 5000
+      sink:
+        db-crud-mode: sql
+        payload-format: json
+        enable-downgrade-to-single-mode: true      # one bad message does not fail its whole batch
+        redirect-on-fail-enable: true              # failed messages go to RD/<topic> (Step 7)
+
+    server:
+      port: 8090
+
+    logging:
+      level:
+        root: WARN
+        com.solacecoe.spring.cloud.stream.binders.db: INFO
+
+  # Same content as ../config/application-db-processor.yml
+  application-db-processor.yml: |-
+    solace-db-sql:
+      bindings:
+        output-0:
+          producer:
+            reset-statistics: true                 # no statistics LVQ in this example
+            entities:
+              order_event:
+                topic-operations:
+                  insert:
+                    topics:
+                      - acme/store/*/*/order/created
+                    # region = topic level 3, storeId = topic level 4
+                    sql: insert into order_event(topic,region,storeId,orderId,customerId,payload) values(:topic,SUBSTRING_INDEX(SUBSTRING_INDEX(:topic,'/',3),'/',-1),SUBSTRING_INDEX(SUBSTRING_INDEX(:topic,'/',4),'/',-1),:orderId,:customerId,:payload)
+
+  # Same content as ../config/mapper/event_order_event_mapper.yml
+  # One key per entity; the Deployment places it under mapper/.
+  event_order_event_mapper.yml: |-
+    solace-connector-mapper:
+      mapper-metadata:
+        escape-special-characters: true
+        schema-type:
+        encrypted:
+      payload-mapper:
+        # Message header: the topic the message was published on
+        topic:
+          source-xpath: $_header/solace_destination
+          source-datatype:
+          target-xpath: order_event/topic
+          target-datatype:
+        # Payload fields
+        order-id:
+          source-xpath: orderId
+          source-datatype:
+          target-xpath: order_event/orderId
+          target-datatype:
+        customer-id:
+          source-xpath: customer/customerId
+          source-datatype:
+          target-xpath: order_event/customerId
+          target-datatype:
+        # Whole JSON body
+        payload:
+          source-xpath: $_payload
+          source-datatype:
+          target-xpath: order_event/payload
+          target-datatype: json-string
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solace-mysql-sink
+  namespace: solace-mysql-sink
+  labels:
+    app.kubernetes.io/name: solace-mysql-sink
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                 # never two instances on the queue during an update
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: solace-mysql-sink
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: solace-mysql-sink
+    spec:
+      hostNetwork: false
+      automountServiceAccountToken: false   # no Kubernetes API access; keeps /run/secrets to our files only
+      enableServiceLinks: false             # no injected <SERVICE>_PORT variables
+      # Private registry: create a docker-registry secret and name it here.
+      # imagePullSecrets:
+      # - name: repo-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: connector
+        # After pushing, prefer the digest form: <REGISTRY>/pubsubplus-connector-database-sql@sha256:<DIGEST>
+        image: <REGISTRY>/pubsubplus-connector-database-sql:v1.5.0
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          privileged: false
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: SOLACE_HOST
+          value: tcp://<BROKER_HOST>:55555
+        - name: SOLACE_VPN
+          value: default
+        - name: SOLACE_USERNAME
+          value: sqlconn
+        - name: MYSQL_URL
+          value: jdbc:mysql://<MYSQL_HOST>:3306/appdb?rewriteBatchedStatements=true
+        - name: MYSQL_USERNAME
+          value: sqlconn
+        - name: CONNECTOR_ADMIN_USER
+          value: admin
+        ports:
+        - name: management
+          containerPort: 8090
+        # /actuator/health needs a login, so the probes only check that the port answers.
+        startupProbe:
+          tcpSocket:
+            port: management
+          periodSeconds: 5
+          failureThreshold: 36     # up to 3 minutes to start
+        livenessProbe:
+          tcpSocket:
+            port: management
+          periodSeconds: 20
+        # Starting values; size them from your own load.
+        resources:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            memory: 2Gi
+        volumeMounts:
+        - name: config
+          mountPath: /config/Config
+          readOnly: true
+        - name: passwords
+          mountPath: /run/secrets
+          readOnly: true
+        - name: log
+          mountPath: /log/connector
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        secret:
+          secretName: solace-mysql-sink
+          defaultMode: 0440
+          items:
+          - key: application-operator.yml
+            path: application-operator.yml
+          - key: application-db-processor.yml
+            path: application-db-processor.yml
+          # One item per mapper file
+          - key: event_order_event_mapper.yml
+            path: mapper/event_order_event_mapper.yml
+      - name: passwords
+        secret:
+          secretName: solace-mysql-sink
+          defaultMode: 0440
+          items:
+          - key: SOLACE_PASSWORD
+            path: SOLACE_PASSWORD
+          - key: MYSQL_PASSWORD
+            path: MYSQL_PASSWORD
+          - key: CONNECTOR_ADMIN_PASSWORD
+            path: CONNECTOR_ADMIN_PASSWORD
+      # The connector also logs to the console, so "kubectl logs" works; this holds runtime.log.
+      - name: log
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: tmp
+        emptyDir: {}
+---
+# Health and management endpoints, inside the cluster only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: solace-mysql-sink
+  namespace: solace-mysql-sink
+  labels:
+    app.kubernetes.io/name: solace-mysql-sink
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: solace-mysql-sink
+  ports:
+  - name: management
+    protocol: TCP
+    port: 8090
+    targetPort: management
