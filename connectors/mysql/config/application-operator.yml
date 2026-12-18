@@ -1,0 +1,79 @@
+# Solace -> MySQL sink: connections, bindings and workflows.
+# Guide: ../doc.md    Reference: ../property-reference-1.5.0.md
+# A value written ${NAME} comes from an environment variable or a secret file (doc.md, Step 3).
+spring:
+  config:
+    import:
+      - application-db-processor.yml           # topic -> SQL mapping (Step 5)
+      - optional:configtree:/run/secrets/      # passwords mounted as files (Step 3)
+  application:
+    name: solace-mysql-sink
+  cloud:
+    stream:
+      bindings:
+        input-0:
+          destination: q.order.created         # existing queue (Step 1)
+          binder: solace
+          consumer:
+            batch-mode: true
+            concurrency: 1
+        output-0:
+          destination: order_event             # label for the sink binding
+          binder: solace-db-sql
+      solace:
+        bindings:
+          input-0:
+            consumer:
+              batch-max-size: 50
+              batch-timeout: 1000
+              batch-wait-strategy: respect-timeout
+
+solace:
+  connector:
+    workflows:
+      0:
+        enabled: true
+        transform:
+          expressions:
+            # Required: the sink reads the published topic from this header.
+            - transform: "target['headers']['solace_destination'] = source['headers']['solace_destination']"
+    security:
+      enabled: true
+      users:
+        - name: "${CONNECTOR_ADMIN_USER:admin}"
+          password: "${CONNECTOR_ADMIN_PASSWORD}"
+          roles:
+            - admin
+  java:
+    host: "${SOLACE_HOST:tcp://localhost:55555}"
+    msg-vpn: "${SOLACE_VPN:default}"
+    client-username: "${SOLACE_USERNAME}"
+    client-password: "${SOLACE_PASSWORD}"
+    connect-retries: -1
+    reconnect-retries: -1
+
+solace-persistence:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: "${MYSQL_URL:jdbc:mysql://localhost:3306/appdb?rewriteBatchedStatements=true}"
+    username: "${MYSQL_USERNAME}"
+    password: "${MYSQL_PASSWORD}"
+    max-db-retry: 3
+    db-retry-wait-milliseconds: 3000
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 4
+      connection-timeout: 5000
+  sink:
+    db-crud-mode: sql
+    payload-format: json
+    enable-downgrade-to-single-mode: true      # one bad message does not fail its whole batch
+    redirect-on-fail-enable: true              # failed messages go to RD/<topic> (Step 7)
+
+server:
+  port: 8090
+
+logging:
+  level:
+    root: WARN
+    com.solacecoe.spring.cloud.stream.binders.db: INFO

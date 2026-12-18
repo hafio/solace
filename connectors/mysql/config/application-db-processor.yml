@@ -1,0 +1,15 @@
+# Topic -> SQL mapping for the sink binding output-0 (doc.md, Step 5).
+# Each :name in the SQL is filled by mapper/event_<entity>_mapper.yml (Step 6).
+solace-db-sql:
+  bindings:
+    output-0:
+      producer:
+        reset-statistics: true                 # no statistics LVQ in this example
+        entities:
+          order_event:
+            topic-operations:
+              insert:
+                topics:
+                  - acme/store/*/*/order/created
+                # region = topic level 3, storeId = topic level 4
+                sql: insert into order_event(topic,region,storeId,orderId,customerId,payload) values(:topic,SUBSTRING_INDEX(SUBSTRING_INDEX(:topic,'/',3),'/',-1),SUBSTRING_INDEX(SUBSTRING_INDEX(:topic,'/',4),'/',-1),:orderId,:customerId,:payload)

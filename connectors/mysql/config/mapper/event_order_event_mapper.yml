@@ -1,0 +1,32 @@
+# Mapper for entity "order_event" (doc.md, Step 6).
+# File name rule: mapper/event_<entity>_mapper.yml, next to application-operator.yml.
+# target-xpath is <entity>/<name>; <name> is the :name parameter in the SQL.
+solace-connector-mapper:
+  mapper-metadata:
+    escape-special-characters: true
+    schema-type:
+    encrypted:
+  payload-mapper:
+    # Message header: the topic the message was published on
+    topic:
+      source-xpath: $_header/solace_destination
+      source-datatype:
+      target-xpath: order_event/topic
+      target-datatype:
+    # Payload fields
+    order-id:
+      source-xpath: orderId
+      source-datatype:
+      target-xpath: order_event/orderId
+      target-datatype:
+    customer-id:
+      source-xpath: customer/customerId
+      source-datatype:
+      target-xpath: order_event/customerId
+      target-datatype:
+    # Whole JSON body
+    payload:
+      source-xpath: $_payload
+      source-datatype:
+      target-xpath: order_event/payload
+      target-datatype: json-string

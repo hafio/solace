@@ -1,0 +1,51 @@
+# Solace -> MySQL sink connector (doc.md, Step 8).
+# Before the first start: create ./secrets/<NAME> files and an empty ./log directory.
+services:
+
+  solace-mysql-sink:
+    image: pubsubplus-connector-database-sql:v1.5.0
+    # Non-root. Set to the UID:GID that owns ./log and ./secrets.
+    user: "1000:1000"
+    privileged: false
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      # Inside the container "localhost" is the container itself: name the real hosts.
+      SOLACE_HOST: tcp://host.docker.internal:55555
+      SOLACE_VPN: default
+      SOLACE_USERNAME: sqlconn
+      MYSQL_URL: jdbc:mysql://host.docker.internal:3306/appdb?rewriteBatchedStatements=true
+      MYSQL_USERNAME: sqlconn
+      CONNECTOR_ADMIN_USER: admin
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    secrets:
+      - SOLACE_PASSWORD
+      - MYSQL_PASSWORD
+      - CONNECTOR_ADMIN_PASSWORD
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - type: bind
+        source: ./config/
+        target: /config/Config/
+        read_only: true
+      - type: bind
+        source: ./log/
+        target: /log/connector/
+    restart: unless-stopped
+
+# Each secret is mounted as /run/secrets/<NAME> and read by
+# "optional:configtree:/run/secrets/" in config/application-operator.yml.
+secrets:
+  SOLACE_PASSWORD:
+    file: ./secrets/SOLACE_PASSWORD
+  MYSQL_PASSWORD:
+    file: ./secrets/MYSQL_PASSWORD
+  CONNECTOR_ADMIN_PASSWORD:
+    file: ./secrets/CONNECTOR_ADMIN_PASSWORD
